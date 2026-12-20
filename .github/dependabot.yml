@@ -1,18 +1,24 @@
 version: 2
+# cooldown : on attend 7 jours après la publication d'une nouvelle version avant de la proposer,
+# le temps qu'une version malveillante ou défectueuse soit repérée et retirée.
 updates:
   - package-ecosystem: uv
     directory: /apps/api
     schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
     groups:
       python-mineures: { update-types: [minor, patch] }
   - package-ecosystem: npm
     directory: /apps/web
     schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
     groups:
       web-mineures: { update-types: [minor, patch] }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
   - package-ecosystem: docker
     directory: /apps/api
     schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
