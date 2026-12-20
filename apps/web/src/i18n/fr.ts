@@ -39,6 +39,14 @@ export const fr = {
     caissier: "Caissier",
     auditeur: "Auditeur",
   },
+  brand: {
+    tagline: "La gestion de vos boutiques, simple et sûre.",
+    points: [
+      "Toutes les caisses réunies au même endroit",
+      "Crédits clients et comptes fournisseurs suivis",
+      "Chaque opération enregistrée et vérifiable",
+    ],
+  },
   login: {
     title: "Connexion",
     intro: "Entrez votre numéro et votre mot de passe.",

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Icon } from "../../components/Icon";
+import { Message, PageHeader } from "../../components/ui";
 import { useT } from "../../i18n";
 import { api, errorMessage } from "../../lib/api";
 import { formatDateTime, formatPhone } from "../../lib/format";
@@ -55,26 +57,27 @@ function PinCard({ me }: { me: Me }) {
   }
 
   return (
-    <section className="acc-card" aria-labelledby="pin-title">
-      <h2 id="pin-title">{t.account.pinTitle}</h2>
-      <p className="acc-muted">{t.account.pinHelp}</p>
-      {status?.pin_available && !done && <p className="acc-state">{t.account.pinActive}</p>}
-      {done && <output className="auth-msg auth-msg--ok">{t.account.pinDone}</output>}
-      {error && (
-        <p role="alert" className="auth-msg auth-msg--error">
-          {error}
-        </p>
+    <section className="ui-card ui-card--pad" aria-labelledby="pin-title">
+      <h2 id="pin-title" className="acc-title">
+        <Icon name="lock" />
+        {t.account.pinTitle}
+      </h2>
+      <p className="ui-hint">{t.account.pinHelp}</p>
+      {status?.pin_available && !done && (
+        <p className="ui-badge ui-badge--ok acc-state">{t.account.pinActive}</p>
       )}
+      {done && <Message tone="ok">{t.account.pinDone}</Message>}
+      {error && <Message tone="error">{error}</Message>}
       {me.method === "pin" ? (
-        <p className="acc-muted">{t.account.pinNeedsPassword}</p>
+        <p className="ui-hint">{t.account.pinNeedsPassword}</p>
       ) : (
-        <form className="auth-form" onSubmit={submit} aria-label={t.account.pinTitle}>
+        <form className="ui-form" onSubmit={submit} aria-label={t.account.pinTitle}>
           <div className="acc-pin-row">
-            <div className="auth-field">
+            <div className="ui-field">
               <label htmlFor="pin-new">{t.account.pinNew}</label>
               <input
                 id="pin-new"
-                className="auth-input auth-input--plain montant acc-pin"
+                className="ui-input montant acc-pin"
                 type="password"
                 inputMode="numeric"
                 autoComplete="off"
@@ -84,11 +87,11 @@ function PinCard({ me }: { me: Me }) {
                 onChange={(e) => setPin(digitsOnly(e.target.value))}
               />
             </div>
-            <div className="auth-field">
+            <div className="ui-field">
               <label htmlFor="pin-confirm">{t.account.pinConfirm}</label>
               <input
                 id="pin-confirm"
-                className="auth-input auth-input--plain montant acc-pin"
+                className="ui-input montant acc-pin"
                 type="password"
                 inputMode="numeric"
                 autoComplete="off"
@@ -99,7 +102,7 @@ function PinCard({ me }: { me: Me }) {
               />
             </div>
           </div>
-          <button type="submit" className="auth-btn auth-btn--primary acc-btn" disabled={busy}>
+          <button type="submit" className="ui-btn ui-btn--primary acc-btn" disabled={busy}>
             {busy ? t.common.saving : status?.pin_available ? t.account.pinChange : t.account.pinActivate}
           </button>
         </form>
@@ -124,12 +127,15 @@ function History() {
   }, []);
 
   return (
-    <section className="acc-card" aria-labelledby="history-title">
-      <h2 id="history-title">{t.account.historyTitle}</h2>
+    <section className="ui-card ui-card--pad" aria-labelledby="history-title">
+      <h2 id="history-title" className="acc-title">
+        <Icon name="history" />
+        {t.account.historyTitle}
+      </h2>
       {events === null ? (
-        <output className="acc-muted">{t.common.loading}</output>
+        <output className="ui-hint">{t.common.loading}</output>
       ) : events.length === 0 ? (
-        <p className="acc-muted">{t.account.historyEmpty}</p>
+        <p className="ui-hint">{t.account.historyEmpty}</p>
       ) : (
         <table className="acc-table">
           <thead>
@@ -145,7 +151,7 @@ function History() {
                 <td className="montant">{formatDateTime(event.occurred_at)}</td>
                 <td>{event.method === "pin" ? t.account.viaPin : t.account.viaPassword}</td>
                 <td>
-                  <span className={event.success ? "acc-badge acc-badge--ok" : "acc-badge acc-badge--ko"}>
+                  <span className={event.success ? "ui-badge ui-badge--ok" : "ui-badge ui-badge--ko"}>
                     {event.success ? t.account.success : t.account.failure}
                   </span>
                 </td>
@@ -165,12 +171,9 @@ export function AccountPage() {
     return null;
   }
   return (
-    <div className="acc">
-      <div>
-        <h1>{t.account.title}</h1>
-        <p className="acc-muted acc-lead">{me.full_name}</p>
-      </div>
-      <dl className="acc-facts">
+    <div className="ui-page acc">
+      <PageHeader icon="account" title={t.account.title} subtitle={me.full_name} />
+      <dl className="ui-card acc-facts">
         <div>
           <dt>{t.account.phone}</dt>
           <dd className="montant">{formatPhone(me.phone)}</dd>
@@ -185,8 +188,11 @@ export function AccountPage() {
         </div>
       </dl>
       {me.role === "caissier" && <PinCard me={me} />}
-      <section className="acc-card" aria-labelledby="password-title">
-        <h2 id="password-title">{t.password.changeTitle}</h2>
+      <section className="ui-card ui-card--pad" aria-labelledby="password-title">
+        <h2 id="password-title" className="acc-title">
+          <Icon name="key" />
+          {t.password.changeTitle}
+        </h2>
         <ChangePasswordForm />
       </section>
       <History />

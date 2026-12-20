@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Logo } from "../../components/Logo";
+import { Icon } from "../../components/Icon";
+import { Message } from "../../components/ui";
 import { useT } from "../../i18n";
 import { api, ApiError, errorMessage } from "../../lib/api";
 import { useAuth } from "./AuthContext";
+import { AuthLayout } from "./AuthLayout";
 import type { DeviceStatus, Me } from "./types";
-import "./auth.css";
 
 const PIN_LENGTH = 4;
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -15,16 +16,6 @@ function EyeIcon({ crossed }: { crossed: boolean }) {
       <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" stroke="currentColor" strokeWidth="2" />
       <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2" />
       {crossed && <path d="M4 20 20 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}
-    </svg>
-  );
-}
-
-function LockIcon() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="5" y="10" width="14" height="11" rx="2" stroke="currentColor" strokeWidth="2" />
-      <path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="2" />
-      <circle cx="12" cy="15.5" r="1.6" fill="currentColor" />
     </svg>
   );
 }
@@ -70,21 +61,15 @@ function PasswordForm({ onPin, device }: { onPin: (() => void) | null; device: D
       </div>
 
       {reason && !error && (
-        <output className="auth-msg auth-msg--info">
-          {reason === "expired" ? t.login.sessionExpired : t.login.loggedOut}
-        </output>
+        <Message tone="info">{reason === "expired" ? t.login.sessionExpired : t.login.loggedOut}</Message>
       )}
-      {error && (
-        <p role="alert" className="auth-msg auth-msg--error">
-          {error}
-        </p>
-      )}
+      {error && <Message tone="error">{error}</Message>}
 
-      <form className="auth-form" onSubmit={submit}>
-        <div className="auth-field">
+      <form className="ui-form" onSubmit={submit}>
+        <div className="ui-field">
           <label htmlFor="login-phone">{t.login.phone}</label>
-          <div className="auth-input">
-            <span className="auth-prefix montant" aria-hidden="true">
+          <div className="ui-input-group">
+            <span className="ui-input-addon montant" aria-hidden="true">
               {t.login.countryPrefix}
             </span>
             <input
@@ -101,9 +86,9 @@ function PasswordForm({ onPin, device }: { onPin: (() => void) | null; device: D
           </div>
         </div>
 
-        <div className="auth-field">
+        <div className="ui-field">
           <label htmlFor="login-password">{t.login.password}</label>
-          <div className="auth-input">
+          <div className="ui-input-group">
             <input
               id="login-password"
               type={visible ? "text" : "password"}
@@ -115,7 +100,7 @@ function PasswordForm({ onPin, device }: { onPin: (() => void) | null; device: D
             />
             <button
               type="button"
-              className="auth-eye"
+              className="ui-input-icon"
               aria-label={visible ? t.login.hidePassword : t.login.showPassword}
               aria-pressed={visible}
               onClick={() => setVisible((v) => !v)}
@@ -125,13 +110,13 @@ function PasswordForm({ onPin, device }: { onPin: (() => void) | null; device: D
           </div>
         </div>
 
-        <button type="submit" className="auth-btn auth-btn--primary" disabled={busy}>
+        <button type="submit" className="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" disabled={busy}>
           {busy ? t.login.submitting : t.login.submit}
         </button>
-        <button type="button" className="auth-link" aria-expanded={forgot} onClick={() => setForgot((v) => !v)}>
+        <button type="button" className="ui-link auth-center" aria-expanded={forgot} onClick={() => setForgot((v) => !v)}>
           {t.login.forgot}
         </button>
-        {forgot && <p className="auth-help">{t.login.forgotHelp}</p>}
+        {forgot && <p className="ui-hint">{t.login.forgotHelp}</p>}
       </form>
 
       {onPin && device?.pin_available && (
@@ -141,14 +126,14 @@ function PasswordForm({ onPin, device }: { onPin: (() => void) | null; device: D
             {t.login.or}
             <span />
           </div>
-          <button type="button" className="auth-btn auth-btn--outline" onClick={onPin}>
-            <LockIcon />
+          <button type="button" className="ui-btn ui-btn--outline ui-btn--lg ui-btn--block" onClick={onPin}>
+            <Icon name="lock" size={22} />
             {t.login.usePin}
           </button>
         </>
       )}
 
-      <p className="auth-note">{t.login.lockNote}</p>
+      <p className="ui-hint auth-note">{t.login.lockNote}</p>
     </>
   );
 }
@@ -208,18 +193,14 @@ function PinForm({ firstName, onPassword }: { firstName: string; onPassword: () 
         <p>{t.pin.intro}</p>
       </div>
 
-      {error && (
-        <p role="alert" className="auth-msg auth-msg--error">
-          {error}
-        </p>
-      )}
+      {error && <Message tone="error">{error}</Message>}
 
       <div className="pin-dots" aria-hidden="true">
         {Array.from({ length: PIN_LENGTH }, (_, i) => (
           <span key={i} className={i < digits.length ? "pin-dot pin-dot--on" : "pin-dot"} />
         ))}
       </div>
-      <output className={busy ? "auth-help" : "sr-only"}>{busy ? t.pin.checking : t.pin.progress(digits.length)}</output>
+      <output className={busy ? "ui-hint auth-center" : "sr-only"}>{busy ? t.pin.checking : t.pin.progress(digits.length)}</output>
 
       {!locked && (
         <fieldset className="pin-pad">
@@ -245,10 +226,10 @@ function PinForm({ firstName, onPassword }: { firstName: string; onPassword: () 
         </fieldset>
       )}
 
-      <button type="button" className={locked ? "auth-btn auth-btn--primary" : "auth-link"} onClick={onPassword}>
+      <button type="button" className={locked ? "ui-btn ui-btn--primary ui-btn--lg ui-btn--block" : "ui-link auth-center"} onClick={onPassword}>
         {t.pin.usePassword}
       </button>
-      <p className="auth-note">{t.pin.lockNote}</p>
+      <p className="ui-hint auth-note">{t.pin.lockNote}</p>
     </>
   );
 }
@@ -277,20 +258,12 @@ export function LoginPage() {
   }, []);
 
   return (
-    <main className="auth">
-      <div className="auth-panel">
-        <div className="auth-brand">
-          <Logo size={48} />
-          <p>
-            <strong>HG</strong>Mubarak
-          </p>
-        </div>
-        {mode === "pin" && device?.first_name ? (
-          <PinForm firstName={device.first_name} onPassword={() => setMode("password")} />
-        ) : (
-          <PasswordForm device={device} onPin={device?.pin_available ? () => setMode("pin") : null} />
-        )}
-      </div>
-    </main>
+    <AuthLayout>
+      {mode === "pin" && device?.first_name ? (
+        <PinForm key="pin" firstName={device.first_name} onPassword={() => setMode("password")} />
+      ) : (
+        <PasswordForm key="password" device={device} onPin={device?.pin_available ? () => setMode("pin") : null} />
+      )}
+    </AuthLayout>
   );
 }

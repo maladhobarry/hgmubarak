@@ -1,20 +1,30 @@
 import type { ReactNode } from "react";
 import { useAuth } from "../features/auth/AuthContext";
 import { useT } from "../i18n";
+import { Icon, type IconName } from "./Icon";
 import { Logo } from "./Logo";
 import "./AppShell.css";
 
 export type Page = "organisation" | "account";
 
-type NavItem = { key: Page | "users" | "settings" | "audit"; soon?: boolean };
+type NavKey = Page | "users" | "settings" | "audit";
+type NavItem = { key: NavKey; icon: IconName; soon?: boolean };
 
 const NAV: NavItem[] = [
-  { key: "organisation" },
-  { key: "account" },
-  { key: "users", soon: true },
-  { key: "settings", soon: true },
-  { key: "audit", soon: true },
+  { key: "organisation", icon: "organisation" },
+  { key: "account", icon: "account" },
+  { key: "users", icon: "users", soon: true },
+  { key: "settings", icon: "settings", soon: true },
+  { key: "audit", icon: "audit", soon: true },
 ];
+
+const initials = (fullName: string) =>
+  fullName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
 
 type Props = { page: Page; onNavigate: (page: Page) => void; children: ReactNode };
 
@@ -25,19 +35,23 @@ export function AppShell({ page, onNavigate, children }: Props) {
     <div className="shell">
       <header className="shell__top">
         <div className="shell__brand">
-          <Logo size={30} inverted />
+          <Logo size={32} inverted />
           <p className="shell__name">
             <strong>HG</strong>Mubarak
           </p>
         </div>
         {me && (
           <div className="shell__user">
+            <span className="shell__avatar" aria-hidden="true">
+              {initials(me.full_name)}
+            </span>
             <p className="shell__hello">
               {t.shell.hello(me.first_name)}
               <small>{t.roles[me.role]}</small>
             </p>
-            <button type="button" className="shell__logout" onClick={() => void signOut()}>
-              {t.shell.logout}
+            <button type="button" className="shell__logout" aria-label={t.shell.logout} onClick={() => void signOut()}>
+              <Icon name="logout" size={20} />
+              <span>{t.shell.logout}</span>
             </button>
           </div>
         )}
@@ -47,7 +61,8 @@ export function AppShell({ page, onNavigate, children }: Props) {
           {NAV.map((item) =>
             item.soon ? (
               <span key={item.key} className="shell__link shell__link--soon" aria-disabled="true">
-                {t.shell.nav[item.key]}
+                <Icon name={item.icon} />
+                <span className="shell__label">{t.shell.nav[item.key]}</span>
                 <small>{t.shell.soon}</small>
               </span>
             ) : (
@@ -58,7 +73,8 @@ export function AppShell({ page, onNavigate, children }: Props) {
                 aria-current={item.key === page ? "page" : undefined}
                 onClick={() => onNavigate(item.key as Page)}
               >
-                {t.shell.nav[item.key]}
+                <Icon name={item.icon} />
+                <span className="shell__label">{t.shell.nav[item.key]}</span>
               </button>
             ),
           )}

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Icon } from "../../components/Icon";
+import { Message, PageHeader } from "../../components/ui";
 import { useT } from "../../i18n";
 import { api, errorMessage } from "../../lib/api";
 import { AddEntityForm, EditEntityForm, ReasonForm, type CreateValues, type UpdateValues } from "./EntityForms";
+import { treeGuides } from "./tree";
 import type { Entity, EntityDetail } from "./types";
 import "./organisation.css";
 
@@ -55,6 +58,9 @@ export function OrganisationPage({ canEdit }: { canEdit: boolean }) {
       void loadDetail(current);
     }
   }, [current, loadDetail]);
+
+  const guides = useMemo(() => treeGuides(entities ?? []), [entities]);
+  const filtering = query.trim() !== "";
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -117,35 +123,38 @@ export function OrganisationPage({ canEdit }: { canEdit: boolean }) {
     );
 
   if (entities === null) {
-    return <output>{t.org.loading}</output>;
+    return <output className="ui-hint">{t.org.loading}</output>;
   }
 
   return (
-    <div className="org">
-      <div className="org-head">
-        <div>
-          <h1>{t.org.title}</h1>
-          <p className="org-sub">{t.org.subtitle}</p>
-        </div>
-        {entities.length > 0 && (
-          <label className="org-search">
-            {t.org.search}
-            <input type="search" className="montant" value={query} onChange={(e) => setQuery(e.target.value)} />
-          </label>
-        )}
-      </div>
+    <div className="ui-page org">
+      <PageHeader
+        icon="organisation"
+        title={t.org.title}
+        subtitle={t.org.subtitle}
+        aside={
+          entities.length > 0 && (
+            <label className="ui-field org-search">
+              {t.org.search}
+              <span className="ui-input-group">
+                <span className="ui-input-icon ui-input-icon--lead">
+                  <Icon name="search" size={20} />
+                </span>
+                <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
+              </span>
+            </label>
+          )
+        }
+      />
 
-      {error && (
-        <p role="alert" className="org-msg org-msg--error">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <output className="org-msg org-msg--ok">{notice}</output>
-      )}
+      {error && <Message tone="error">{error}</Message>}
+      {notice && <Message tone="ok">{notice}</Message>}
 
       {entities.length === 0 ? (
-        <section className="org-card org-empty">
+        <section className="ui-card ui-card--pad org-empty">
+          <span className="org-empty__icon">
+            <Icon name="societe_mere" size={32} />
+          </span>
           <h2>{t.org.emptyTitle}</h2>
           <p>{canEdit ? t.org.emptyText : t.org.emptyReadOnly}</p>
           {!canEdit ? null : panel === "add" ? (
@@ -157,113 +166,145 @@ export function OrganisationPage({ canEdit }: { canEdit: boolean }) {
               onCancel={() => setPanel("view")}
             />
           ) : (
-            <button type="button" className="org-btn org-btn--primary" onClick={() => setPanel("add")}>
+            <button type="button" className="ui-btn ui-btn--primary" onClick={() => setPanel("add")}>
+              <Icon name="plus" size={20} />
               {t.org.add.societe_mere}
             </button>
           )}
         </section>
       ) : (
         <div className="org-columns">
-          <section aria-label={t.org.tree} className="org-card org-tree">
-            {visible.length === 0 && <p className="org-note">{t.org.noMatch(query)}</p>}
+          <section aria-label={t.org.tree} className="ui-card org-tree">
+            {visible.length === 0 && <p className="ui-hint org-tree__empty">{t.org.noMatch(query)}</p>}
             <ul>
-              {visible.map((entity) => (
-                <li key={entity.code}>
-                  <button
-                    type="button"
-                    onClick={() => choose(entity.code)}
-                    aria-current={entity.code === current ? "true" : undefined}
-                    className={entity.code === current ? "org-node org-node--selected" : "org-node"}
-                    style={{ paddingLeft: `${12 + entity.depth * 22}px` }}
-                  >
-                    <span className="org-node__name">
-                      {entity.name}
-                      {!entity.is_active && <span className="org-badge org-badge--off">{t.org.inactiveBadge}</span>}
-                    </span>
-                    <span className="montant org-node__code">{entity.code}</span>
-                  </button>
-                </li>
-              ))}
+              {visible.map((entity) => {
+                const isCurrent = entity.code === current;
+                return (
+                  <li key={entity.code} className="org-row">
+                    {!filtering &&
+                      guides.get(entity.code)?.map((guide, index) => (
+                        <span key={index} className={`org-guide org-guide--${guide}`} aria-hidden="true" />
+                      ))}
+                    <button
+                      type="button"
+                      onClick={() => choose(entity.code)}
+                      aria-current={isCurrent ? "true" : undefined}
+                      className={isCurrent ? "org-node org-node--selected" : "org-node"}
+                    >
+                      <span className={`org-node__icon org-node__icon--${entity.type}`}>
+                        <Icon name={entity.type} size={20} />
+                      </span>
+                      <span className="org-node__text">
+                        <span className="org-node__name">
+                          {entity.name}
+                          {!entity.is_active && (
+                            <span className="ui-badge ui-badge--off ui-badge--sm">{t.org.inactiveBadge}</span>
+                          )}
+                        </span>
+                        <span className="montant org-node__code">{entity.code}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </section>
 
           {detail && (
-            <section aria-label={detail.name} className="org-card org-detail">
+            <section aria-label={detail.name} className="ui-card org-detail" key={detail.code}>
               <div className="org-detail__head">
-                <div>
+                <span className={`org-detail__icon org-node__icon--${detail.type}`}>
+                  <Icon name={detail.type} size={28} />
+                </span>
+                <div className="org-detail__title">
                   <p className="org-kind">{t.org.types[detail.type]}</p>
                   <h2>{detail.name}</h2>
                   <p className="montant org-code">{detail.code}</p>
                 </div>
-                <span className={detail.is_active ? "org-badge org-badge--on" : "org-badge org-badge--off"}>
+                <span className={detail.is_active ? "ui-badge ui-badge--ok" : "ui-badge ui-badge--off"}>
                   {detail.is_active ? t.org.active : t.org.inactive}
                 </span>
               </div>
 
               {detail.lineage.length > 1 && (
-                <p className="org-lineage">
+                <nav className="org-lineage" aria-label={t.org.attachedTo.trim()}>
                   <span className="org-kind">{t.org.attachedTo}</span>
                   {detail.lineage.slice(0, -1).map((ref, index) => (
-                    <span key={ref.code}>
-                      {index > 0 && " › "}
-                      <button type="button" className="org-link" onClick={() => choose(ref.code)}>
+                    <span key={ref.code} className="org-lineage__step">
+                      {index > 0 && (
+                        <span className="org-lineage__sep" aria-hidden="true">
+                          ›
+                        </span>
+                      )}
+                      <button type="button" className="ui-link ui-link--inline" onClick={() => choose(ref.code)}>
                         {ref.name}
                       </button>
                     </span>
                   ))}
-                </p>
+                </nav>
               )}
 
               {panel === "view" && (
-                <>
+                <div className="org-view ui-enter">
                   <dl className="org-facts">
                     <div>
                       <dt>{t.org.manager}</dt>
-                      <dd>{detail.manager_name ?? t.common.notProvided}</dd>
+                      <dd className={detail.manager_name ? undefined : "org-empty-value"}>
+                        {detail.manager_name ?? t.common.notProvided}
+                      </dd>
                     </div>
                     <div>
                       <dt>{t.org.phone}</dt>
-                      <dd className={detail.phone ? "montant" : undefined}>{detail.phone ?? t.common.notProvided}</dd>
+                      <dd className={detail.phone ? "montant" : "org-empty-value"}>{detail.phone ?? t.common.notProvided}</dd>
                     </div>
                     <div>
                       <dt>{t.org.address}</dt>
-                      <dd>{detail.address ?? t.common.notProvidedF}</dd>
+                      <dd className={detail.address ? undefined : "org-empty-value"}>
+                        {detail.address ?? t.common.notProvidedF}
+                      </dd>
                     </div>
                     <div>
                       <dt>{t.org.directChildren}</dt>
-                      <dd>{detail.children.length}</dd>
+                      <dd className="montant">{detail.children.length}</dd>
                     </div>
                   </dl>
                   {canEdit ? (
-                  <div className="org-actions">
-                    {detail.is_active && (
-                      <button type="button" className="org-btn org-btn--primary" onClick={() => setPanel("add")}>
-                        {t.org.add[detail.next_child_type]}
+                    <div className="ui-actions">
+                      {detail.is_active && (
+                        <button type="button" className="ui-btn ui-btn--primary" onClick={() => setPanel("add")}>
+                          <Icon name="plus" size={20} />
+                          {t.org.add[detail.next_child_type]}
+                        </button>
+                      )}
+                      <button type="button" className="ui-btn" onClick={() => setPanel("edit")}>
+                        <Icon name="edit" size={20} />
+                        {t.org.edit}
                       </button>
-                    )}
-                    <button type="button" className="org-btn" onClick={() => setPanel("edit")}>
-                      {t.org.edit}
-                    </button>
-                    {detail.is_active ? (
-                      <button type="button" className="org-btn" onClick={() => setPanel("deactivate")}>
-                        {t.org.deactivate}
-                      </button>
-                    ) : (
-                      <button type="button" className="org-btn" onClick={() => setPanel("reactivate")}>
-                        {t.org.reactivate}
-                      </button>
-                    )}
-                  </div>
+                      {detail.is_active ? (
+                        <button type="button" className="ui-btn ui-btn--danger" onClick={() => setPanel("deactivate")}>
+                          <Icon name="power" size={20} />
+                          {t.org.deactivate}
+                        </button>
+                      ) : (
+                        <button type="button" className="ui-btn" onClick={() => setPanel("reactivate")}>
+                          <Icon name="power" size={20} />
+                          {t.org.reactivate}
+                        </button>
+                      )}
+                    </div>
                   ) : (
-                    <p className="org-note org-note--box">{t.org.readOnly}</p>
+                    <p className="ui-box org-readonly">
+                      <Icon name="lock" size={18} />
+                      {t.org.readOnly}
+                    </p>
                   )}
                   {canEdit && detail.next_child_code && (
-                    <p className="org-note org-note--box">
+                    <p className="ui-box">
                       {t.org.nextCode}
                       <span className="montant org-code">{detail.next_child_code}</span>
                     </p>
                   )}
-                </>
+                </div>
               )}
 
               {canEdit && panel === "add" && (

@@ -49,24 +49,24 @@ export function AddEntityForm({
   }
 
   return (
-    <form className="org-form" onSubmit={submit} aria-label={t.org.add[childType]}>
+    <form className="ui-form ui-enter" onSubmit={submit} aria-label={t.org.add[childType]}>
       <h3>{t.org.add[childType]}</h3>
       {nextCode && (
-        <p className="org-note">
+        <p className="ui-hint">
           {t.org.form.autoCode}
           <span className="montant org-code">{nextCode}</span>
         </p>
       )}
-      <label>
+      <label className="ui-field">
         {t.org.form.name}
-        <input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="ui-input" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       {isCountry && (
-        <label>
+        <label className="ui-field">
           {t.org.form.countryCode}
           <input
             required
-            className="montant"
+            className="ui-input montant"
             maxLength={2}
             pattern="[A-Za-z]{2}"
             placeholder="SN"
@@ -77,21 +77,25 @@ export function AddEntityForm({
       )}
       {!isCountry && (
         <>
-          <label>
-            {t.org.form.manager} <span className="org-optional">{t.common.optional}</span>
-            <input maxLength={120} value={manager} onChange={(e) => setManager(e.target.value)} />
+          <label className="ui-field">
+            <span>
+              {t.org.form.manager} <span className="ui-optional">{t.common.optional}</span>
+            </span>
+            <input className="ui-input" maxLength={120} value={manager} onChange={(e) => setManager(e.target.value)} />
           </label>
-          <label>
-            {t.org.form.phone} <span className="org-optional">{t.common.optional}</span>
-            <input type="tel" maxLength={32} value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <label className="ui-field">
+            <span>
+              {t.org.form.phone} <span className="ui-optional">{t.common.optional}</span>
+            </span>
+            <input className="ui-input montant" type="tel" maxLength={32} value={phone} onChange={(e) => setPhone(e.target.value)} />
           </label>
         </>
       )}
-      <div className="org-actions">
-        <button type="submit" className="org-btn org-btn--primary" disabled={busy}>
+      <div className="ui-actions">
+        <button type="submit" className="ui-btn ui-btn--primary" disabled={busy}>
           {busy ? t.common.saving : t.common.save}
         </button>
-        <button type="button" className="org-btn" onClick={onCancel} disabled={busy}>
+        <button type="button" className="ui-btn" onClick={onCancel} disabled={busy}>
           {t.common.cancel}
         </button>
       </div>
@@ -116,30 +120,30 @@ export function EditEntityForm({ entity, busy, onSubmit, onCancel }: FormProps<U
   }
 
   return (
-    <form className="org-form" onSubmit={submit} aria-label={t.org.edit}>
+    <form className="ui-form ui-enter" onSubmit={submit} aria-label={t.org.edit}>
       <h3>{t.org.edit}</h3>
-      <p className="org-note">{t.org.form.codeNeverChanges}</p>
-      <label>
+      <p className="ui-hint">{t.org.form.codeNeverChanges}</p>
+      <label className="ui-field">
         {t.org.form.name}
-        <input required maxLength={120} value={values.name} onChange={set("name")} />
+        <input className="ui-input" required maxLength={120} value={values.name} onChange={set("name")} />
       </label>
-      <label>
+      <label className="ui-field">
         {t.org.form.manager}
-        <input maxLength={120} value={values.manager_name} onChange={set("manager_name")} />
+        <input className="ui-input" maxLength={120} value={values.manager_name} onChange={set("manager_name")} />
       </label>
-      <label>
+      <label className="ui-field">
         {t.org.form.phone}
-        <input type="tel" maxLength={32} value={values.phone} onChange={set("phone")} />
+        <input className="ui-input montant" type="tel" maxLength={32} value={values.phone} onChange={set("phone")} />
       </label>
-      <label>
+      <label className="ui-field">
         {t.org.form.address}
-        <input maxLength={500} value={values.address} onChange={set("address")} />
+        <input className="ui-input" maxLength={500} value={values.address} onChange={set("address")} />
       </label>
-      <div className="org-actions">
-        <button type="submit" className="org-btn org-btn--primary" disabled={busy}>
+      <div className="ui-actions">
+        <button type="submit" className="ui-btn ui-btn--primary" disabled={busy}>
           {busy ? t.common.saving : t.common.save}
         </button>
-        <button type="button" className="org-btn" onClick={onCancel} disabled={busy}>
+        <button type="button" className="ui-btn" onClick={onCancel} disabled={busy}>
           {t.common.cancel}
         </button>
       </div>
@@ -164,18 +168,18 @@ export function ReasonForm({
   }
 
   return (
-    <form className="org-form" onSubmit={submit} aria-label={title}>
+    <form className="ui-form ui-enter" onSubmit={submit} aria-label={title}>
       <h3>{title}</h3>
-      <p className="org-note">{help}</p>
-      <label>
+      <p className="ui-hint">{help}</p>
+      <label className="ui-field">
         {t.org.form.reason}
-        <input required minLength={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <input className="ui-input" required minLength={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
-      <div className="org-actions">
-        <button type="submit" className="org-btn org-btn--primary" disabled={busy}>
+      <div className="ui-actions">
+        <button type="submit" className="ui-btn ui-btn--primary" disabled={busy}>
           {busy ? t.common.saving : confirmLabel}
         </button>
-        <button type="button" className="org-btn" onClick={onCancel} disabled={busy}>
+        <button type="button" className="ui-btn" onClick={onCancel} disabled={busy}>
           {t.common.cancel}
         </button>
       </div>

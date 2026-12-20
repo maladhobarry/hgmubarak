@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { Logo } from "../../components/Logo";
+import { Message } from "../../components/ui";
 import { useT } from "../../i18n";
 import { api, errorMessage } from "../../lib/api";
 import { useAuth } from "./AuthContext";
+import { AuthLayout } from "./AuthLayout";
 import type { Me } from "./types";
-import "./auth.css";
 
 /** Changement de mot de passe. `first` : remplacement du mot de passe provisoire. */
 export function ChangePasswordForm({ first = false, onDone }: { first?: boolean; onDone?: () => void }) {
@@ -42,18 +42,14 @@ export function ChangePasswordForm({ first = false, onDone }: { first?: boolean;
   }
 
   return (
-    <form className="auth-form" onSubmit={submit} aria-label={first ? t.password.firstTitle : t.password.changeTitle}>
-      {error && (
-        <p role="alert" className="auth-msg auth-msg--error">
-          {error}
-        </p>
-      )}
-      {done && <output className="auth-msg auth-msg--ok">{t.password.done}</output>}
-      <div className="auth-field">
+    <form className="ui-form" onSubmit={submit} aria-label={first ? t.password.firstTitle : t.password.changeTitle}>
+      {error && <Message tone="error">{error}</Message>}
+      {done && <Message tone="ok">{t.password.done}</Message>}
+      <div className="ui-field">
         <label htmlFor="pw-current">{first ? t.password.temporary : t.password.current}</label>
         <input
           id="pw-current"
-          className="auth-input auth-input--plain"
+          className="ui-input"
           type="password"
           autoComplete="current-password"
           required
@@ -61,11 +57,11 @@ export function ChangePasswordForm({ first = false, onDone }: { first?: boolean;
           onChange={(e) => setCurrent(e.target.value)}
         />
       </div>
-      <div className="auth-field">
+      <div className="ui-field">
         <label htmlFor="pw-next">{t.password.next}</label>
         <input
           id="pw-next"
-          className="auth-input auth-input--plain"
+          className="ui-input"
           type="password"
           autoComplete="new-password"
           required
@@ -75,15 +71,15 @@ export function ChangePasswordForm({ first = false, onDone }: { first?: boolean;
           value={next}
           onChange={(e) => setNext(e.target.value)}
         />
-        <p id="pw-rules" className="auth-help">
+        <p id="pw-rules" className="ui-hint">
           {t.password.rules}
         </p>
       </div>
-      <div className="auth-field">
+      <div className="ui-field">
         <label htmlFor="pw-confirm">{t.password.confirm}</label>
         <input
           id="pw-confirm"
-          className="auth-input auth-input--plain"
+          className="ui-input"
           type="password"
           autoComplete="new-password"
           required
@@ -91,7 +87,7 @@ export function ChangePasswordForm({ first = false, onDone }: { first?: boolean;
           onChange={(e) => setConfirm(e.target.value)}
         />
       </div>
-      <button type="submit" className="auth-btn auth-btn--primary" disabled={busy}>
+      <button type="submit" className="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" disabled={busy}>
         {busy ? t.common.saving : t.password.submit}
       </button>
     </form>
@@ -103,23 +99,15 @@ export function FirstPasswordPage({ firstName }: { firstName: string }) {
   const t = useT();
   const { signOut } = useAuth();
   return (
-    <main className="auth">
-      <div className="auth-panel">
-        <div className="auth-brand">
-          <Logo size={48} />
-          <p>
-            <strong>HG</strong>Mubarak
-          </p>
-        </div>
-        <div className="auth-intro">
-          <h1>{t.password.firstTitle}</h1>
-          <p>{t.password.firstIntro(firstName)}</p>
-        </div>
-        <ChangePasswordForm first />
-        <button type="button" className="auth-link" onClick={() => void signOut()}>
-          {t.shell.logout}
-        </button>
+    <AuthLayout>
+      <div className="auth-intro">
+        <h1>{t.password.firstTitle}</h1>
+        <p>{t.password.firstIntro(firstName)}</p>
       </div>
-    </main>
+      <ChangePasswordForm first />
+      <button type="button" className="ui-link auth-center" onClick={() => void signOut()}>
+        {t.shell.logout}
+      </button>
+    </AuthLayout>
   );
 }

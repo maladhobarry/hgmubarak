@@ -1,4 +1,5 @@
 @import "./styles/tokens.css";
+@import "./styles/ui.css";
 
 *,
 *::before,
@@ -18,6 +19,17 @@ body {
   margin: 0;
   font-size: var(--hgm-text-md);
   line-height: 1.5;
+}
+
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d6cfc2;
+  border: 3px solid var(--hgm-sable);
+  border-radius: 999px;
 }
 
 ::selection {

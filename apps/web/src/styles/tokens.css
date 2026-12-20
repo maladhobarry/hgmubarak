@@ -9,6 +9,11 @@
   --hgm-encre: #1b1f2a;
   --hgm-blanc: #ffffff;
   --hgm-bordure: #e6e0d5;
+  --hgm-trait-fort: #c9c2b5; /* bord des champs et boutons secondaires */
+  --hgm-indigo-voile: #eef0f8;
+  --hgm-indigo-voile-fort: rgb(30 42 120 / 0.18);
+  --hgm-positif-voile: #e8f3ec;
+  --hgm-negatif-voile: #fbeaea;
 
   --hgm-positif: #15803d; /* on me doit */
   --hgm-negatif: #b91c1c; /* je dois */
@@ -25,6 +30,10 @@
   --hgm-amount: 2.5rem; /* 40 px : montants principaux */
 
   --hgm-radius: 16px;
+  --hgm-radius-control: 14px;
+  --hgm-control: 52px; /* hauteur des boutons et champs */
+  --hgm-ombre: 0 1px 2px rgb(27 31 42 / 0.04), 0 8px 24px -16px rgb(27 31 42 / 0.18);
+  --hgm-ease: cubic-bezier(0.16, 1, 0.3, 1); /* sortie exponentielle : réponse vive, arrêt doux */
   --hgm-touch: 48px; /* zone de toucher minimale */
   --hgm-space: 8px;
 }
