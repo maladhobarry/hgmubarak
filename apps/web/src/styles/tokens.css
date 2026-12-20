@@ -1,0 +1,30 @@
+/* Jetons de design HGMubarak : source unique des couleurs, polices et tailles.
+   Couleurs de sens (vert, rouge, orange, ardoise) réservées à l'argent, jamais au décor.
+   Contrastes vérifiés sur blanc : tous au-dessus de 4,5:1 sauf l'ocre (décor uniquement). */
+:root {
+  --hgm-indigo: #1e2a78;
+  --hgm-indigo-strong: #141d55;
+  --hgm-ocre: #d9a441;
+  --hgm-sable: #faf7f2;
+  --hgm-encre: #1b1f2a;
+  --hgm-blanc: #ffffff;
+  --hgm-bordure: #e6e0d5;
+
+  --hgm-positif: #15803d; /* on me doit */
+  --hgm-negatif: #b91c1c; /* je dois */
+  --hgm-alerte: #b45309; /* retard, échéance proche */
+  --hgm-neutre: #475569; /* soldé, texte secondaire */
+
+  --hgm-font-text: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --hgm-font-mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
+
+  --hgm-text-sm: 0.9375rem; /* 15 px : jamais plus petit */
+  --hgm-text-md: 1.125rem; /* 18 px : texte de base sur téléphone */
+  --hgm-text-lg: 1.375rem; /* 22 px */
+  --hgm-text-xl: 1.875rem; /* 30 px */
+  --hgm-amount: 2.5rem; /* 40 px : montants principaux */
+
+  --hgm-radius: 16px;
+  --hgm-touch: 48px; /* zone de toucher minimale */
+  --hgm-space: 8px;
+}

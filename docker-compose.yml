@@ -1,0 +1,30 @@
+# Environnement de développement local. Données fictives uniquement.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: hgm
+      POSTGRES_PASSWORD: hgm
+      POSTGRES_DB: hgm
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hgm -d hgm"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: ./apps/api
+    environment:
+      HGM_ENVIRONMENT: development
+      HGM_DATABASE_URL: postgresql+psycopg://hgm:hgm@db:5432/hgm
+    ports:
+      - "127.0.0.1:8010:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

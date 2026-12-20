@@ -1,0 +1,45 @@
+@import "./styles/tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-family: var(--hgm-font-text);
+  font-size: 100%;
+  color: var(--hgm-encre);
+  background: var(--hgm-sable);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-size: var(--hgm-text-md);
+  line-height: 1.5;
+}
+
+::selection {
+  background: var(--hgm-ocre);
+  color: var(--hgm-encre);
+}
+
+:focus-visible {
+  outline: 3px solid var(--hgm-ocre);
+  outline-offset: 2px;
+}
+
+.montant {
+  font-family: var(--hgm-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

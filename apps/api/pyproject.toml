@@ -1,0 +1,61 @@
+[project]
+name = "hgmubarak-api"
+version = "0.1.0"
+description = "API de HGMubarak : caisses, crédits, fournisseurs et devises pour un réseau de boutiques."
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "alembic==1.20.1",
+    "argon2-cffi==25.1.0",
+    "fastapi==0.168.3",
+    "psycopg[binary]==3.3.10",
+    "pydantic-settings==2.16.4",
+    "sqlalchemy==2.1.10",
+    "structlog==26.1.0",
+    "uvicorn[standard]==0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2==2.18.1",
+    "hypothesis==6.177.1",
+    "mypy==2.5.0",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hgmubarak_api"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "N", "C4", "SIM", "RUF", "DTZ", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+"migrations/**" = ["N999"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+packages = ["hgmubarak_api"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --cov=hgmubarak_api --cov-report=term-missing --cov-fail-under=90"
+markers = ["db: test qui a besoin d'une base PostgreSQL (variable HGM_DATABASE_URL)"]
+
+[tool.coverage.run]
+branch = true
+omit = ["src/hgmubarak_api/db.py"]
