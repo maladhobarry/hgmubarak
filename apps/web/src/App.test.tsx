@@ -1,22 +1,113 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import type { Entity, EntityDetail } from "./features/organisation/types";
+
+const base = { address: null, phone: null, manager_name: null, created_at: "2026-12-20T00:00:00Z", is_active: true };
+const ROOT: Entity = { ...base, code: "SM01", name: "Société mère", type: "societe_mere", parent_code: null, depth: 0 };
+const SHOP: Entity = { ...base, code: "SM01-SN-BM01", name: "Boutique mère Dakar", type: "boutique_mere", parent_code: "SM01-SN", depth: 2 };
+const B1: Entity = { ...base, code: "SM01-SN-BM01-B01", name: "Branche 1", type: "branche", parent_code: "SM01-SN-BM01", depth: 3 };
+
+const detailOf = (entity: Entity, extra: Partial<EntityDetail> = {}): EntityDetail => ({
+  ...entity,
+  lineage: [{ code: entity.code, name: entity.name, type: entity.type }],
+  children: [],
+  next_child_type: "branche",
+  next_child_code: `${entity.code}-B02`,
+  ...extra,
+});
+
+type Route = (url: string, init?: RequestInit) => unknown;
+
+function mockApi(routes: Record<string, Route>) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input).replace(/^https?:\/\/[^/]+/, "");
+    const key = `${init?.method ?? "GET"} ${url}`;
+    const route = routes[key];
+    if (!route) {
+      return new Response(JSON.stringify({ detail: `Route non simulée : ${key}` }), { status: 500 });
+    }
+    const result = route(url, init);
+    if (result instanceof Response) {
+      return result;
+    }
+    return new Response(JSON.stringify(result), { status: 200 });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("App", () => {
-  it("affiche la marque et indique que le serveur répond", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 })));
+describe("Organisation", () => {
+  it("affiche l'arbre et la fiche de la première entité", async () => {
+    mockApi({
+      "GET /entites": () => [ROOT, SHOP, B1],
+      "GET /entites/SM01": () => detailOf(ROOT, { next_child_type: "pays", next_child_code: null }),
+    });
     render(<App />);
-    expect(screen.getByRole("img", { name: "HGMubarak" })).toBeInTheDocument();
-    expect(await screen.findByText("Serveur joignable")).toBeInTheDocument();
+    const tree = await screen.findByRole("region", { name: "Arbre des entités" });
+    expect(within(tree).getByText("SM01-SN-BM01-B01")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Ajouter un pays" })).toBeInTheDocument();
   });
 
-  it("signale clairement un serveur injoignable", async () => {
+  it("propose de créer la société mère quand il n'y a rien", async () => {
+    const fetchMock = mockApi({
+      "GET /entites": () => [],
+      "POST /entites": () => new Response(JSON.stringify(ROOT), { status: 201 }),
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Créer la société mère" }));
+    await userEvent.type(screen.getByLabelText("Nom"), "Société mère");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ parent_code: null, type: "societe_mere", name: "Société mère" });
+  });
+
+  it("ajoute une branche sous la boutique mère choisie et annonce son code", async () => {
+    const created: Entity = { ...B1, code: "SM01-SN-BM01-B02", name: "Branche Liberté" };
+    let list = [ROOT, SHOP, B1];
+    const fetchMock = mockApi({
+      "GET /entites": () => list,
+      "GET /entites/SM01": () => detailOf(ROOT, { next_child_type: "pays", next_child_code: null }),
+      "GET /entites/SM01-SN-BM01": () => detailOf(SHOP),
+      "GET /entites/SM01-SN-BM01-B02": () => detailOf(created, { next_child_type: "sous_branche" }),
+      "POST /entites": () => {
+        list = [...list, created];
+        return new Response(JSON.stringify(created), { status: 201 });
+      },
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: /Boutique mère Dakar/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Ajouter une branche" }));
+    expect(screen.getAllByText("SM01-SN-BM01-B02").length).toBeGreaterThan(0);
+    await userEvent.type(screen.getByLabelText("Nom"), "Branche Liberté");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(await screen.findByText("C'est fait : « Branche Liberté » a le code SM01-SN-BM01-B02.")).toBeInTheDocument();
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ parent_code: "SM01-SN-BM01", type: "branche" });
+  });
+
+  it("affiche le message d'erreur du serveur en clair", async () => {
+    mockApi({
+      "GET /entites": () => [ROOT],
+      "GET /entites/SM01": () => detailOf(ROOT),
+      "POST /entites/SM01/desactiver": () =>
+        new Response(JSON.stringify({ detail: "Entité introuvable : SM01" }), { status: 404 }),
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Désactiver" }));
+    await userEvent.type(screen.getByLabelText("Motif"), "Boutique fermée");
+    await userEvent.click(screen.getAllByRole("button", { name: "Désactiver" }).at(-1)!);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Entité introuvable : SM01");
+  });
+
+  it("signale un serveur injoignable", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("réseau")));
     render(<App />);
-    expect(await screen.findByText(/Serveur injoignable/)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de joindre le serveur");
   });
 });

@@ -8,7 +8,7 @@ import structlog
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from hgmubarak_api import __version__
+from hgmubarak_api import __version__, entites
 from hgmubarak_api.config import Settings, get_settings
 from hgmubarak_api.logging import configure_logging, get_logger
 
@@ -38,7 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PATCH"],
         allow_headers=["Content-Type", "X-Request-ID"],
     )
 
@@ -65,6 +65,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Request-ID"] = request_id
         response.headers.update(SECURITY_HEADERS)
         return response
+
+    # Les routes métier ne sont pas montées en production tant que la connexion (AUT) n'existe pas.
+    if not settings.is_production:
+        app.include_router(entites.router)
 
     @app.get("/health", tags=["supervision"])
     def health() -> dict[str, str]:

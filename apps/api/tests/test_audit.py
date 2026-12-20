@@ -1,10 +1,11 @@
-import os
 from typing import Any
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
 
+from hgmubarak_api.audit import audit_payload, record_audit
 from hgmubarak_api.models.audit import GENESIS_HASH, compute_row_hash, verify_chain
 
 
@@ -48,20 +49,21 @@ def test_removed_row_is_detected() -> None:
 
 
 @pytest.mark.db
-@pytest.mark.skipif("HGM_DATABASE_URL" not in os.environ, reason="PostgreSQL non disponible")
-def test_database_refuses_update_and_delete() -> None:
-    engine = create_engine(os.environ["HGM_DATABASE_URL"], connect_args={"connect_timeout": 5})
-    insert = text(
-        "INSERT INTO audit_log (action, object_type, prev_hash, row_hash) "
-        "VALUES ('test', 'test', :prev, :hash) RETURNING id"
-    )
-    with engine.begin() as conn:
-        row_id = conn.execute(
-            insert, {"prev": GENESIS_HASH, "hash": os.urandom(32).hex()}
-        ).scalar_one()
+def test_database_refuses_update_delete_truncate(db_session: Session) -> None:
+    row = record_audit(db_session, action="test", object_type="test", reason="essai")
     for statement in (
         "UPDATE audit_log SET action = 'x' WHERE id = :id",
         "DELETE FROM audit_log WHERE id = :id",
+        "TRUNCATE audit_log",
     ):
-        with pytest.raises(DBAPIError, match="ajout seul"), engine.begin() as conn:
-            conn.execute(text(statement), {"id": row_id})
+        with pytest.raises(DBAPIError, match="ajout seul"), db_session.begin_nested():
+            db_session.execute(text(statement), {"id": row.id})
+
+
+@pytest.mark.db
+def test_record_audit_links_to_previous_row(db_session: Session) -> None:
+    first = record_audit(db_session, action="a", object_type="test")
+    second = record_audit(db_session, action="b", object_type="test", ip_address="10.0.0.1")
+    assert second.prev_hash == first.row_hash
+    chain = [(r.prev_hash, r.row_hash, audit_payload(r)) for r in (first, second)]
+    assert verify_chain(chain, start_hash=first.prev_hash) is None

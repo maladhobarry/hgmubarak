@@ -21,6 +21,7 @@ Prérequis : Python 3.13 avec [uv](https://docs.astral.sh/uv/), Node.js 22 avec 
 make setup     # installe les dépendances aux versions verrouillées
 make db        # lance PostgreSQL 17 dans Docker
 make migrate   # applique les migrations Alembic
+make seed      # crée une organisation de démonstration (données fictives)
 make dev       # lance l'API (port 8010) et l'interface (port 5173)
 make check     # formatage, analyse, types et tests : à lancer avant chaque demande de fusion
 ```

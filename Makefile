@@ -1,6 +1,8 @@
-.PHONY: setup db migrate dev api web check check-api check-web format
+.PHONY: setup db migrate seed dev api web check check-api check-web format
 
 API_PORT ?= 8010
+HGM_DATABASE_URL ?= postgresql+psycopg://hgm:hgm@localhost:5432/hgm
+export HGM_DATABASE_URL
 
 API = cd apps/api &&
 WEB = cd apps/web &&
@@ -14,6 +16,9 @@ db:
 
 migrate:
 	$(API) uv run alembic upgrade head
+
+seed:
+	$(API) uv run python -m hgmubarak_api.seed
 
 api:
 	$(API) uv run uvicorn hgmubarak_api.main:app --reload --port $(API_PORT)

@@ -48,12 +48,15 @@ def compute_row_hash(prev_hash: str, payload: dict[str, Any]) -> str:
     return hashlib.sha256(f"{prev_hash}|{canonical}".encode()).hexdigest()
 
 
-def verify_chain(rows: list[tuple[str, str, dict[str, Any]]]) -> int | None:
+def verify_chain(
+    rows: list[tuple[str, str, dict[str, Any]]], *, start_hash: str = GENESIS_HASH
+) -> int | None:
     """Vérifie une suite de (prev_hash, row_hash, payload) dans l'ordre d'insertion.
 
+    `start_hash` est l'empreinte qui précède la première ligne (GENESIS pour tout le journal).
     Renvoie l'index de la première ligne invalide, ou None si toute la chaîne est intacte.
     """
-    expected_prev = GENESIS_HASH
+    expected_prev = start_hash
     for index, (prev_hash, row_hash, payload) in enumerate(rows):
         if prev_hash != expected_prev or compute_row_hash(prev_hash, payload) != row_hash:
             return index

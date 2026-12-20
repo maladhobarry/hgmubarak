@@ -1,0 +1,296 @@
+"""Routes du module Organisation (exigences ORG-01 à ORG-05, COD-01 à COD-05).
+
+À ce stade les routes ne sont pas encore protégées par la connexion (module AUT, étape suivante) :
+elles ne sont donc pas montées en production (voir main.py).
+"""
+
+import ipaddress
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from hgmubarak_api.audit import record_audit
+from hgmubarak_api.codification import (
+    CodificationError,
+    EntityType,
+    check_child_type,
+    child_code,
+    code_to_path,
+    country_segment,
+    expected_child_type,
+    lineage_codes,
+    next_number,
+    numbered_segment,
+)
+from hgmubarak_api.db import get_session
+from hgmubarak_api.models.entity import Entity
+
+router = APIRouter(prefix="/entites", tags=["organisation"])
+SessionDep = Annotated[Session, Depends(get_session)]
+
+
+# ---------- schémas ----------
+
+
+class EntiteCreate(BaseModel):
+    parent_code: str | None = Field(default=None, max_length=255)
+    type: EntityType
+    name: str = Field(min_length=1, max_length=120)
+    country_code: str | None = Field(default=None, description="Obligatoire pour un pays (SN, GN…)")
+    address: str | None = Field(default=None, max_length=500)
+    phone: str | None = Field(default=None, max_length=32)
+    manager_name: str | None = Field(default=None, max_length=120)
+
+
+class EntiteUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    address: str | None = Field(default=None, max_length=500)
+    phone: str | None = Field(default=None, max_length=32)
+    manager_name: str | None = Field(default=None, max_length=120)
+
+
+class Motif(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class EntiteRef(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    code: str
+    name: str
+    type: EntityType
+
+
+class EntiteOut(EntiteRef):
+    parent_code: str | None
+    depth: int
+    is_active: bool
+    address: str | None
+    phone: str | None
+    manager_name: str | None
+    created_at: datetime
+
+
+class EntiteDetail(EntiteOut):
+    lineage: list[EntiteRef]
+    children: list[EntiteOut]
+    next_child_type: EntityType
+    next_child_code: str | None
+
+
+# ---------- fonctions utilitaires ----------
+
+
+def _parent_code(code: str) -> str | None:
+    return code.rsplit("-", 1)[0] if "-" in code else None
+
+
+def _out(entity: Entity) -> EntiteOut:
+    return EntiteOut(
+        code=entity.code,
+        name=entity.name,
+        type=entity.type,
+        parent_code=_parent_code(entity.code),
+        depth=entity.depth,
+        is_active=entity.is_active,
+        address=entity.address,
+        phone=entity.phone,
+        manager_name=entity.manager_name,
+        created_at=entity.created_at,
+    )
+
+
+def _client_ip(request: Request) -> str | None:
+    host = request.client.host if request.client else None
+    try:
+        return str(ipaddress.ip_address(host)) if host else None
+    except ValueError:
+        return None
+
+
+def _get(session: Session, code: str, *, for_update: bool = False) -> Entity:
+    query = select(Entity).where(Entity.code == code.upper())
+    if for_update:
+        query = query.with_for_update()
+    entity = session.scalar(query)
+    if entity is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Entité introuvable : {code}")
+    return entity
+
+
+def _children(session: Session, parent: Entity | None) -> list[Entity]:
+    parent_id = parent.id if parent else None
+    return list(
+        session.scalars(
+            select(Entity)
+            .where(
+                Entity.parent_id.is_(None) if parent_id is None else Entity.parent_id == parent_id
+            )
+            .order_by(Entity.code)
+        )
+    )
+
+
+def _next_code(session: Session, parent: Entity | None) -> tuple[EntityType, str | None]:
+    child_type = expected_child_type(parent.type if parent else None)
+    if child_type is EntityType.PAYS:
+        return child_type, None  # le code d'un pays dépend des lettres choisies
+    segments = [c.code.rsplit("-", 1)[-1] for c in _children(session, parent)]
+    segment = numbered_segment(child_type, next_number(segments))
+    return child_type, child_code(parent.code if parent else None, segment)
+
+
+# ---------- routes ----------
+
+
+@router.get("", response_model=list[EntiteOut])
+def list_entites(
+    session: SessionDep,
+    sous: Annotated[
+        str | None, Query(description="Code : cette entité et tout ce qui est en dessous")
+    ] = None,
+    q: Annotated[
+        str | None, Query(max_length=120, description="Recherche dans le code ou le nom")
+    ] = None,
+) -> list[EntiteOut]:
+    query = select(Entity).order_by(Entity.path)
+    if sous:
+        root = _get(session, sous)
+        query = query.where(Entity.path.op("<@")(root.path))
+    if q:
+        pattern = f"%{q.strip()}%"
+        query = query.where(Entity.code.ilike(pattern) | Entity.name.ilike(pattern))
+    return [_out(e) for e in session.scalars(query)]
+
+
+@router.get("/{code}", response_model=EntiteDetail)
+def get_entite(code: str, session: SessionDep) -> EntiteDetail:
+    entity = _get(session, code)
+    codes = lineage_codes(entity.code)
+    lineage = {e.code: e for e in session.scalars(select(Entity).where(Entity.code.in_(codes)))}
+    next_type, next_code = _next_code(session, entity)
+    return EntiteDetail(
+        **_out(entity).model_dump(),
+        lineage=[EntiteRef.model_validate(lineage[c]) for c in codes if c in lineage],
+        children=[_out(c) for c in _children(session, entity)],
+        next_child_type=next_type,
+        next_child_code=next_code if entity.is_active else None,
+    )
+
+
+def create_entity(session: Session, payload: EntiteCreate, *, ip_address: str | None) -> Entity:
+    """Crée une entité avec son code automatique, inscrite au journal d'audit (ORG-01, COD-01)."""
+    parent = _get(session, payload.parent_code, for_update=True) if payload.parent_code else None
+    if parent is not None and not parent.is_active:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Impossible d'ajouter sous une entité désactivée."
+        )
+    try:
+        check_child_type(parent.type if parent else None, payload.type)
+        if payload.type is EntityType.PAYS and parent is not None:
+            code = child_code(parent.code, country_segment(payload.country_code))
+        else:
+            _, next_code = _next_code(session, parent)
+            if next_code is None:  # impossible : check_child_type a refusé un pays sans parent
+                raise CodificationError("Type d'entité inattendu à cet endroit.")
+            code = next_code
+    except CodificationError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    if session.scalar(select(Entity.id).where(Entity.code == code)) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"Ce code existe déjà : {code}")
+
+    entity = Entity(
+        code=code,
+        path=code_to_path(code),
+        parent_id=parent.id if parent else None,
+        type=payload.type,
+        name=payload.name.strip(),
+        address=payload.address,
+        phone=payload.phone,
+        manager_name=payload.manager_name,
+    )
+    session.add(entity)
+    session.flush()
+    record_audit(
+        session,
+        action="entite.creer",
+        object_type="entite",
+        object_id=str(entity.id),
+        entity_code=code,
+        after=entity.audit_view(),
+        ip_address=ip_address,
+    )
+    session.commit()
+    session.refresh(entity)
+    return entity
+
+
+@router.post("", response_model=EntiteOut, status_code=status.HTTP_201_CREATED)
+def create_entite(payload: EntiteCreate, request: Request, session: SessionDep) -> EntiteOut:
+    return _out(create_entity(session, payload, ip_address=_client_ip(request)))
+
+
+@router.patch("/{code}", response_model=EntiteOut)
+def update_entite(
+    code: str, payload: EntiteUpdate, request: Request, session: SessionDep
+) -> EntiteOut:
+    entity = _get(session, code, for_update=True)
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        return _out(entity)
+    before = entity.audit_view()
+    for field, value in changes.items():
+        setattr(entity, field, value.strip() if isinstance(value, str) else value)
+    session.flush()
+    record_audit(
+        session,
+        action="entite.modifier",
+        object_type="entite",
+        object_id=str(entity.id),
+        entity_code=entity.code,
+        before=before,
+        after=entity.audit_view(),
+        ip_address=_client_ip(request),
+    )
+    session.commit()
+    session.refresh(entity)
+    return _out(entity)
+
+
+def _set_active(
+    code: str, active: bool, motif: Motif, request: Request, session: Session
+) -> EntiteOut:
+    entity = _get(session, code, for_update=True)
+    if entity.is_active is active:
+        return _out(entity)
+    before = entity.audit_view()
+    entity.is_active = active
+    session.flush()
+    record_audit(
+        session,
+        action="entite.reactiver" if active else "entite.desactiver",
+        object_type="entite",
+        object_id=str(entity.id),
+        entity_code=entity.code,
+        before=before,
+        after=entity.audit_view(),
+        ip_address=_client_ip(request),
+        reason=motif.reason,
+    )
+    session.commit()
+    session.refresh(entity)
+    return _out(entity)
+
+
+@router.post("/{code}/desactiver", response_model=EntiteOut)
+def deactivate_entite(code: str, motif: Motif, request: Request, session: SessionDep) -> EntiteOut:
+    """ORG-05 : une entité désactivée reste consultable, on ne peut plus rien y ajouter."""
+    return _set_active(code, False, motif, request, session)
+
+
+@router.post("/{code}/reactiver", response_model=EntiteOut)
+def reactivate_entite(code: str, motif: Motif, request: Request, session: SessionDep) -> EntiteOut:
+    return _set_active(code, True, motif, request, session)

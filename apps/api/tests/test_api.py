@@ -38,3 +38,8 @@ def test_docs_hidden_in_production() -> None:
 def test_production_refuses_development_secret() -> None:
     with pytest.raises(RuntimeError, match="HGM_SECRET_KEY"):
         create_app(Settings(environment=Environment.PRODUCTION))
+
+
+def test_business_routes_not_mounted_in_production_until_login_exists() -> None:
+    settings = Settings(environment=Environment.PRODUCTION, secret_key=SecretStr("x" * 40))
+    assert TestClient(create_app(settings)).get("/entites").status_code == 404
