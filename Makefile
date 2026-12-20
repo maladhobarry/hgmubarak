@@ -1,4 +1,4 @@
-.PHONY: setup db migrate seed dev api web check check-api check-web format
+.PHONY: setup db migrate seed admin dev api web check check-api check-web format
 
 API_PORT ?= 8010
 HGM_DATABASE_URL ?= postgresql+psycopg://hgm:hgm@localhost:5432/hgm
@@ -20,8 +20,11 @@ migrate:
 seed:
 	$(API) uv run python -m hgmubarak_api.seed
 
+admin:
+	$(API) uv run python -m hgmubarak_api.create_admin
+
 api:
-	$(API) uv run uvicorn hgmubarak_api.main:app --reload --port $(API_PORT)
+	$(API) uv run uvicorn hgmubarak_api.main:app --reload --port $(API_PORT) --no-access-log
 
 web:
 	$(WEB) VITE_API_URL=http://localhost:$(API_PORT) pnpm dev

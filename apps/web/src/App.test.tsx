@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { Entity, EntityDetail } from "./features/organisation/types";
+import { ADMIN, CASHIER, mockApi } from "./test-utils";
 
 const base = { address: null, phone: null, manager_name: null, created_at: "2026-12-20T00:00:00Z", is_active: true };
 const ROOT: Entity = { ...base, code: "SM01", name: "Société mère", type: "societe_mere", parent_code: null, depth: 0 };
@@ -17,26 +18,6 @@ const detailOf = (entity: Entity, extra: Partial<EntityDetail> = {}): EntityDeta
   next_child_code: `${entity.code}-B02`,
   ...extra,
 });
-
-type Route = (url: string, init?: RequestInit) => unknown;
-
-function mockApi(routes: Record<string, Route>) {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input).replace(/^https?:\/\/[^/]+/, "");
-    const key = `${init?.method ?? "GET"} ${url}`;
-    const route = routes[key];
-    if (!route) {
-      return new Response(JSON.stringify({ detail: `Route non simulée : ${key}` }), { status: 500 });
-    }
-    const result = route(url, init);
-    if (result instanceof Response) {
-      return result;
-    }
-    return new Response(JSON.stringify(result), { status: 200 });
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  return fetchMock;
-}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -106,8 +87,28 @@ describe("Organisation", () => {
   });
 
   it("signale un serveur injoignable", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("réseau")));
+    const fetchMock = mockApi({});
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/auth/moi")) {
+        return new Response(JSON.stringify(ADMIN), { status: 200 });
+      }
+      throw new TypeError("réseau");
+    });
     render(<App />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de joindre le serveur");
+  });
+
+  it("montre l'organisation en consultation seule à un non-administrateur", async () => {
+    mockApi(
+      {
+        "GET /entites": () => [ROOT, SHOP],
+        "GET /entites/SM01": () => detailOf(ROOT, { next_child_type: "pays", next_child_code: null }),
+      },
+      CASHIER,
+    );
+    render(<App />);
+    expect(await screen.findByText(/Consultation seule/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ajouter un pays" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Modifier" })).not.toBeInTheDocument();
   });
 });

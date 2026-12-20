@@ -15,7 +15,7 @@ Exigences ORG-01 à ORG-05 et COD-01 à COD-05 du cahier des charges v2. Le port
 - Table `entity` avec colonne `ltree` (`SM01.SN.BM01.B02`) et index GiST : « cette entité et tout ce qui est en dessous » en une requête.
 - La base refuse toute modification du code, du chemin, du parent ou du type, et toute suppression (déclencheur `entity_guard`). Une entité se désactive avec un motif.
 - Chaque création, modification, désactivation ou réactivation est inscrite au journal d'audit chaîné.
-- Les routes `/entites` ne sont pas montées en production tant que la connexion (AUT) et les droits (DRT) ne sont pas livrés.
+- Les routes `/entites` demandent une session (ADR 0007) : lecture pour toute personne connectée, écriture pour l'administrateur en attendant la grille des droits (DRT).
 
 ## Conséquences
 

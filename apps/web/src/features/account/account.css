@@ -1,0 +1,135 @@
+.acc {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 46rem;
+}
+
+.acc h1 {
+  margin: 0;
+  font-size: var(--hgm-text-xl);
+  line-height: 1.2;
+  color: var(--hgm-indigo);
+}
+
+.acc h2 {
+  margin: 0;
+  font-size: var(--hgm-text-lg);
+}
+
+.acc-muted {
+  margin: 0;
+  color: var(--hgm-neutre);
+  font-size: var(--hgm-text-sm);
+  line-height: 1.45;
+}
+
+.acc-lead {
+  font-size: var(--hgm-text-md);
+}
+
+.acc-state {
+  margin: 0;
+  font-weight: 700;
+  color: var(--hgm-positif);
+}
+
+.acc-facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px 24px;
+}
+
+.acc-facts dt {
+  font-size: var(--hgm-text-sm);
+  color: var(--hgm-neutre);
+}
+
+.acc-facts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+.acc-card {
+  background: var(--hgm-blanc);
+  border: 1px solid var(--hgm-bordure);
+  border-radius: var(--hgm-radius);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.acc-card .auth-form {
+  max-width: 28rem;
+}
+
+.acc-pin-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.acc-pin-row .auth-field {
+  flex: 1 1 12rem;
+}
+
+.acc-pin {
+  min-height: 56px;
+  border: 1px solid #c9c2b5;
+  border-radius: 14px;
+  background: var(--hgm-blanc);
+  letter-spacing: 0.4em;
+}
+
+.acc-card .auth-input--plain {
+  min-height: 56px;
+  border: 1px solid #c9c2b5;
+  border-radius: 14px;
+  background: var(--hgm-blanc);
+}
+
+.acc-btn {
+  align-self: flex-start;
+}
+
+.acc-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--hgm-text-sm);
+}
+
+.acc-table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--hgm-neutre);
+  padding: 0 12px 8px 0;
+  border-bottom: 1px solid var(--hgm-bordure);
+}
+
+.acc-table td {
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid var(--hgm-bordure);
+}
+
+.acc-table td:first-child {
+  white-space: nowrap;
+}
+
+.acc-badge {
+  display: inline-flex;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.acc-badge--ok {
+  background: #e8f3ec;
+  color: var(--hgm-positif);
+}
+
+.acc-badge--ko {
+  background: #fbeaea;
+  color: var(--hgm-negatif);
+}

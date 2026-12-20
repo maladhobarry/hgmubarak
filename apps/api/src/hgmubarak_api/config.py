@@ -40,10 +40,27 @@ class Settings(BaseSettings):
     )
     secret_key: SecretStr = SecretStr("dev-only-change-me")
     cors_origins: list[str] = ["http://localhost:5173"]
+    # Connexion (AUT) : déconnexion après inactivité, durée maximale d'une session.
+    session_idle_minutes: int = Field(default=15, ge=1, le=240)
+    session_max_hours: int = Field(default=12, ge=1, le=72)
+    max_failed_attempts: int = Field(default=5, ge=3, le=10)
 
     @property
     def is_production(self) -> bool:
         return self.environment is Environment.PRODUCTION
+
+    @property
+    def cookie_secure(self) -> bool:
+        """Cookies réservés au HTTPS hors développement et tests (http://localhost)."""
+        return self.environment in (Environment.STAGING, Environment.PRODUCTION)
+
+    @property
+    def session_cookie(self) -> str:
+        return "__Host-hgm_session" if self.cookie_secure else "hgm_session"
+
+    @property
+    def device_cookie(self) -> str:
+        return "__Secure-hgm_device" if self.cookie_secure else "hgm_device"
 
     def check_production_safety(self) -> None:
         """Refuse de démarrer en production avec la clé de développement."""

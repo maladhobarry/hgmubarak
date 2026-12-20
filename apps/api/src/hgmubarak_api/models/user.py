@@ -1,0 +1,151 @@
+"""Comptes, sessions, appareils autorisés et historique des connexions (module AUT)."""
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+
+from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, Index, Integer, String, func
+from sqlalchemy.dialects.postgresql import INET, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from hgmubarak_api.db import Base
+from hgmubarak_api.models.entity import Entity
+
+
+class UserRole(StrEnum):
+    """Rôles de départ. La grille fine des droits (module et action) arrive avec le module DRT."""
+
+    ADMIN = "admin"
+    GERANT = "gerant"
+    CAISSIER = "caissier"
+    AUDITEUR = "auditeur"
+
+
+class LoginMethod(StrEnum):
+    PASSWORD = "mot_de_passe"  # noqa: S105  (nom de méthode, pas un secret)
+    PIN = "pin"
+
+
+USER_ROLE = Enum(
+    UserRole, name="user_role", values_callable=lambda e: [m.value for m in e], create_type=False
+)
+LOGIN_METHOD = Enum(
+    LoginMethod,
+    name="login_method",
+    values_callable=lambda e: [m.value for m in e],
+    create_type=False,
+)
+
+
+def _now_column() -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class User(Base):
+    __tablename__ = "app_user"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    phone: Mapped[str] = mapped_column(String(16), unique=True, nullable=False)
+    full_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    role: Mapped[UserRole] = mapped_column(USER_ROLE, nullable=False)
+    # Périmètre : l'entité et tout ce qui est en dessous ; vide = toute l'organisation.
+    entity_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("entity.id", ondelete="RESTRICT"), index=True
+    )
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    must_change_password: Mapped[bool] = mapped_column(
+        nullable=False, default=True, server_default="true"
+    )
+    failed_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_active: Mapped[bool] = mapped_column(nullable=False, default=True, server_default="true")
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now_column()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    entity: Mapped[Entity | None] = relationship(lazy="selectin")
+
+    @property
+    def first_name(self) -> str:
+        return self.full_name.split()[0] if self.full_name.strip() else self.full_name
+
+    def audit_view(self) -> dict[str, Any]:
+        """Champs enregistrés dans le journal d'audit ; jamais l'empreinte du mot de passe."""
+        return {
+            "phone": self.phone,
+            "full_name": self.full_name,
+            "role": self.role.value,
+            "entity_code": self.entity.code if self.entity else None,
+            "is_active": self.is_active,
+            "locked": self.locked_at is not None,
+            "must_change_password": self.must_change_password,
+        }
+
+
+class TrustedDevice(Base):
+    """Appareil autorisé à la connexion par code PIN (caissiers). Retirable à distance."""
+
+    __tablename__ = "trusted_device"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="RESTRICT"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    secret_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    pin_hash: Mapped[str | None] = mapped_column(String(255))
+    pin_failed_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    pin_locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _now_column()
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    user: Mapped[User] = relationship(lazy="selectin")
+
+
+class UserSession(Base):
+    __tablename__ = "user_session"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="RESTRICT"), index=True
+    )
+    device_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("trusted_device.id", ondelete="RESTRICT"), index=True
+    )
+    method: Mapped[LoginMethod] = mapped_column(LOGIN_METHOD, nullable=False)
+    created_at: Mapped[datetime] = _now_column()
+    last_seen_at: Mapped[datetime] = _now_column()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ip_address: Mapped[str | None] = mapped_column(INET)
+    user_agent: Mapped[str | None] = mapped_column(String(255))
+
+    user: Mapped[User] = relationship(lazy="selectin")
+
+
+class LoginEvent(Base):
+    """Historique des tentatives de connexion, réussies ou non (AUT : traçabilité)."""
+
+    __tablename__ = "login_event"
+    __table_args__ = (Index("ix_login_event_user_id_occurred_at", "user_id", "occurred_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    occurred_at: Mapped[datetime] = _now_column()
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="RESTRICT")
+    )
+    phone: Mapped[str | None] = mapped_column(String(32))
+    method: Mapped[LoginMethod] = mapped_column(LOGIN_METHOD, nullable=False)
+    success: Mapped[bool] = mapped_column(nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(40))
+    ip_address: Mapped[str | None] = mapped_column(INET)
+    user_agent: Mapped[str | None] = mapped_column(String(255))

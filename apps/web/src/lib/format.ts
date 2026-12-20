@@ -30,3 +30,22 @@ export function formatAmount(amountMinor: number, currency: string): string {
   }).format(value);
   return `${text} ${CURRENCY_LABEL[currency] ?? currency}`;
 }
+
+const DATE_TIME = new Intl.DateTimeFormat("fr-FR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** « 20/12/2026 17:03 », dans le fuseau de l'appareil. */
+export function formatDateTime(iso: string): string {
+  return DATE_TIME.format(new Date(iso));
+}
+
+/** « +221771234567 » -> « +221 77 123 45 67 » (numéros sénégalais) ; sinon inchangé. */
+export function formatPhone(phone: string): string {
+  const match = /^\+221(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(phone);
+  return match ? `+221 ${match.slice(1).join(" ")}` : phone;
+}

@@ -7,8 +7,9 @@ from collections.abc import Awaitable, Callable
 import structlog
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-from hgmubarak_api import __version__, entites
+from hgmubarak_api import __version__, auth, entites, utilisateurs
 from hgmubarak_api.config import Settings, get_settings
 from hgmubarak_api.logging import configure_logging, get_logger
 
@@ -19,7 +20,13 @@ SECURITY_HEADERS = {
     "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cache-Control": "no-store",
 }
+
+# Protection CSRF (ADR 0007) : toute écriture doit porter cet en-tête. Un site tiers ne peut pas
+# l'ajouter sans autorisation CORS, que seules les origines de HGM_CORS_ORIGINS reçoivent.
+CLIENT_HEADER = "X-HGM-Client"
+WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -34,12 +41,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None if settings.is_production else "/docs",
         redoc_url=None,
     )
+    app.state.settings = settings
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH"],
-        allow_headers=["Content-Type", "X-Request-ID"],
+        allow_headers=["Content-Type", "X-Request-ID", CLIENT_HEADER],
     )
 
     @app.middleware("http")
@@ -50,7 +58,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         structlog.contextvars.bind_contextvars(request_id=request_id)
         started = time.perf_counter()
         try:
-            response = await call_next(request)
+            if request.method in WRITE_METHODS and not request.headers.get(CLIENT_HEADER):
+                response: Response = JSONResponse(
+                    {"detail": "Requête refusée : client non reconnu."}, status_code=403
+                )
+            else:
+                response = await call_next(request)
         finally:
             structlog.contextvars.unbind_contextvars("request_id")
         duration_ms = round((time.perf_counter() - started) * 1000, 1)
@@ -66,9 +79,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers.update(SECURITY_HEADERS)
         return response
 
-    # Les routes métier ne sont pas montées en production tant que la connexion (AUT) n'existe pas.
-    if not settings.is_production:
-        app.include_router(entites.router)
+    app.include_router(auth.router)
+    app.include_router(utilisateurs.router)
+    app.include_router(entites.router)
 
     @app.get("/health", tags=["supervision"])
     def health() -> dict[str, str]:

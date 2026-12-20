@@ -1,17 +1,26 @@
 import type { ReactNode } from "react";
+import { useAuth } from "../features/auth/AuthContext";
+import { useT } from "../i18n";
 import { Logo } from "./Logo";
 import "./AppShell.css";
 
-type NavItem = { label: string; current?: boolean; soon?: boolean };
+export type Page = "organisation" | "account";
+
+type NavItem = { key: Page | "users" | "settings" | "audit"; soon?: boolean };
 
 const NAV: NavItem[] = [
-  { label: "Organisation", current: true },
-  { label: "Utilisateurs et droits", soon: true },
-  { label: "Paramètres", soon: true },
-  { label: "Journal d'audit", soon: true },
+  { key: "organisation" },
+  { key: "account" },
+  { key: "users", soon: true },
+  { key: "settings", soon: true },
+  { key: "audit", soon: true },
 ];
 
-export function AppShell({ children }: { children: ReactNode }) {
+type Props = { page: Page; onNavigate: (page: Page) => void; children: ReactNode };
+
+export function AppShell({ page, onNavigate, children }: Props) {
+  const t = useT();
+  const { me, signOut } = useAuth();
   return (
     <div className="shell">
       <header className="shell__top">
@@ -21,24 +30,36 @@ export function AppShell({ children }: { children: ReactNode }) {
             <strong>HG</strong>Mubarak
           </p>
         </div>
+        {me && (
+          <div className="shell__user">
+            <p className="shell__hello">
+              {t.shell.hello(me.first_name)}
+              <small>{t.roles[me.role]}</small>
+            </p>
+            <button type="button" className="shell__logout" onClick={() => void signOut()}>
+              {t.shell.logout}
+            </button>
+          </div>
+        )}
       </header>
       <div className="shell__body">
-        <nav aria-label="Menu" className="shell__nav">
+        <nav aria-label={t.shell.menu} className="shell__nav">
           {NAV.map((item) =>
             item.soon ? (
-              <span key={item.label} className="shell__link shell__link--soon" aria-disabled="true">
-                {item.label}
-                <small>bientôt</small>
+              <span key={item.key} className="shell__link shell__link--soon" aria-disabled="true">
+                {t.shell.nav[item.key]}
+                <small>{t.shell.soon}</small>
               </span>
             ) : (
-              <a
-                key={item.label}
-                href="/"
-                className="shell__link shell__link--current"
-                aria-current={item.current ? "page" : undefined}
+              <button
+                key={item.key}
+                type="button"
+                className={item.key === page ? "shell__link shell__link--current" : "shell__link"}
+                aria-current={item.key === page ? "page" : undefined}
+                onClick={() => onNavigate(item.key as Page)}
               >
-                {item.label}
-              </a>
+                {t.shell.nav[item.key]}
+              </button>
             ),
           )}
         </nav>

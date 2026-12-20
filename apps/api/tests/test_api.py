@@ -40,6 +40,16 @@ def test_production_refuses_development_secret() -> None:
         create_app(Settings(environment=Environment.PRODUCTION))
 
 
-def test_business_routes_not_mounted_in_production_until_login_exists() -> None:
-    settings = Settings(environment=Environment.PRODUCTION, secret_key=SecretStr("x" * 40))
-    assert TestClient(create_app(settings)).get("/entites").status_code == 404
+def test_writes_without_client_header_are_refused(client: TestClient) -> None:
+    """Protection CSRF : un formulaire d'un autre site ne peut pas ajouter l'en-tête."""
+    response = client.post("/auth/deconnexion")
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Requête refusée : client non reconnu."
+
+
+def test_secure_cookie_names_outside_development() -> None:
+    settings = Settings(environment=Environment.STAGING)
+    assert settings.cookie_secure
+    assert settings.session_cookie == "__Host-hgm_session"
+    assert settings.device_cookie == "__Secure-hgm_device"
+    assert not Settings(environment=Environment.TEST).cookie_secure

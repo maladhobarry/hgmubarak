@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { ADD_LABEL, type Entity, type EntityType } from "./types";
+import { useT } from "../../i18n";
+import type { Entity, EntityType } from "./types";
 
 export type CreateValues = {
   name: string;
@@ -30,6 +31,7 @@ export function AddEntityForm({
   onSubmit,
   onCancel,
 }: FormProps<CreateValues> & { childType: EntityType; nextCode: string | null }) {
+  const t = useT();
   const [name, setName] = useState("");
   const [country, setCountry] = useState("");
   const [manager, setManager] = useState("");
@@ -47,20 +49,21 @@ export function AddEntityForm({
   }
 
   return (
-    <form className="org-form" onSubmit={submit} aria-label={ADD_LABEL[childType]}>
-      <h3>{ADD_LABEL[childType]}</h3>
+    <form className="org-form" onSubmit={submit} aria-label={t.org.add[childType]}>
+      <h3>{t.org.add[childType]}</h3>
       {nextCode && (
         <p className="org-note">
-          Code attribué automatiquement : <span className="montant org-code">{nextCode}</span>
+          {t.org.form.autoCode}
+          <span className="montant org-code">{nextCode}</span>
         </p>
       )}
       <label>
-        Nom
+        {t.org.form.name}
         <input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       {isCountry && (
         <label>
-          Code du pays (2 lettres)
+          {t.org.form.countryCode}
           <input
             required
             className="montant"
@@ -75,21 +78,21 @@ export function AddEntityForm({
       {!isCountry && (
         <>
           <label>
-            Responsable <span className="org-optional">(facultatif)</span>
+            {t.org.form.manager} <span className="org-optional">{t.common.optional}</span>
             <input maxLength={120} value={manager} onChange={(e) => setManager(e.target.value)} />
           </label>
           <label>
-            Téléphone <span className="org-optional">(facultatif)</span>
+            {t.org.form.phone} <span className="org-optional">{t.common.optional}</span>
             <input type="tel" maxLength={32} value={phone} onChange={(e) => setPhone(e.target.value)} />
           </label>
         </>
       )}
       <div className="org-actions">
         <button type="submit" className="org-btn org-btn--primary" disabled={busy}>
-          {busy ? "Enregistrement…" : "Enregistrer"}
+          {busy ? t.common.saving : t.common.save}
         </button>
         <button type="button" className="org-btn" onClick={onCancel} disabled={busy}>
-          Annuler
+          {t.common.cancel}
         </button>
       </div>
     </form>
@@ -97,6 +100,7 @@ export function AddEntityForm({
 }
 
 export function EditEntityForm({ entity, busy, onSubmit, onCancel }: FormProps<UpdateValues> & { entity: Entity }) {
+  const t = useT();
   const [values, setValues] = useState<UpdateValues>({
     name: entity.name,
     manager_name: entity.manager_name ?? "",
@@ -112,31 +116,31 @@ export function EditEntityForm({ entity, busy, onSubmit, onCancel }: FormProps<U
   }
 
   return (
-    <form className="org-form" onSubmit={submit} aria-label="Modifier">
-      <h3>Modifier</h3>
-      <p className="org-note">Le code ne change jamais : seules ces informations sont modifiables.</p>
+    <form className="org-form" onSubmit={submit} aria-label={t.org.edit}>
+      <h3>{t.org.edit}</h3>
+      <p className="org-note">{t.org.form.codeNeverChanges}</p>
       <label>
-        Nom
+        {t.org.form.name}
         <input required maxLength={120} value={values.name} onChange={set("name")} />
       </label>
       <label>
-        Responsable
+        {t.org.form.manager}
         <input maxLength={120} value={values.manager_name} onChange={set("manager_name")} />
       </label>
       <label>
-        Téléphone
+        {t.org.form.phone}
         <input type="tel" maxLength={32} value={values.phone} onChange={set("phone")} />
       </label>
       <label>
-        Adresse
+        {t.org.form.address}
         <input maxLength={500} value={values.address} onChange={set("address")} />
       </label>
       <div className="org-actions">
         <button type="submit" className="org-btn org-btn--primary" disabled={busy}>
-          {busy ? "Enregistrement…" : "Enregistrer"}
+          {busy ? t.common.saving : t.common.save}
         </button>
         <button type="button" className="org-btn" onClick={onCancel} disabled={busy}>
-          Annuler
+          {t.common.cancel}
         </button>
       </div>
     </form>
@@ -151,6 +155,7 @@ export function ReasonForm({
   onSubmit,
   onCancel,
 }: FormProps<string> & { title: string; help: string; confirmLabel: string }) {
+  const t = useT();
   const [reason, setReason] = useState("");
 
   function submit(event: FormEvent) {
@@ -163,15 +168,15 @@ export function ReasonForm({
       <h3>{title}</h3>
       <p className="org-note">{help}</p>
       <label>
-        Motif
+        {t.org.form.reason}
         <input required minLength={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
       </label>
       <div className="org-actions">
         <button type="submit" className="org-btn org-btn--primary" disabled={busy}>
-          {busy ? "Enregistrement…" : confirmLabel}
+          {busy ? t.common.saving : confirmLabel}
         </button>
         <button type="button" className="org-btn" onClick={onCancel} disabled={busy}>
-          Annuler
+          {t.common.cancel}
         </button>
       </div>
     </form>

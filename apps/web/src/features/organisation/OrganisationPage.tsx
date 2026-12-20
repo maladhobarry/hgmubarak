@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, ApiError } from "../../lib/api";
+import { useT } from "../../i18n";
+import { api, errorMessage } from "../../lib/api";
 import { AddEntityForm, EditEntityForm, ReasonForm, type CreateValues, type UpdateValues } from "./EntityForms";
-import { ADD_LABEL, TYPE_LABEL, type Entity, type EntityDetail } from "./types";
+import type { Entity, EntityDetail } from "./types";
 import "./organisation.css";
 
 type Panel = "view" | "add" | "edit" | "deactivate" | "reactivate";
 
-const errorText = (error: unknown) =>
-  error instanceof ApiError ? error.message : "Une erreur inattendue est survenue. Réessayez.";
-
-export function OrganisationPage() {
+/** `canEdit` : provisoire, l'administrateur seul (la grille des droits arrive avec DRT). */
+export function OrganisationPage({ canEdit }: { canEdit: boolean }) {
+  const t = useT();
+  const errorText = useCallback((error: unknown) => errorMessage(t, error), [t]);
   const [entities, setEntities] = useState<Entity[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<EntityDetail | null>(null);
@@ -29,7 +30,7 @@ export function OrganisationPage() {
       setEntities([]);
       return [];
     }
-  }, []);
+  }, [errorText]);
 
   const loadDetail = useCallback(async (code: string) => {
     try {
@@ -37,7 +38,7 @@ export function OrganisationPage() {
     } catch (err) {
       setError(errorText(err));
     }
-  }, []);
+  }, [errorText]);
 
   // Sans choix de l'utilisateur, la fiche affichée est celle de la première entité de l'arbre.
   const current = selected ?? entities?.[0]?.code ?? null;
@@ -98,37 +99,37 @@ export function OrganisationPage() {
           type: detail?.next_child_type ?? "societe_mere",
           ...values,
         }),
-      (e) => `C'est fait : « ${e.name} » a le code ${e.code}.`,
+      (e) => t.org.created(e.name, e.code),
     );
 
   const update = (values: UpdateValues) =>
     detail &&
     run(
       () => api.patch<Entity>(`/entites/${encodeURIComponent(detail.code)}`, values),
-      () => "Modifications enregistrées.",
+      () => t.org.updated,
     );
 
   const setActive = (active: boolean) => (reason: string) =>
     detail &&
     run(
       () => api.post<Entity>(`/entites/${encodeURIComponent(detail.code)}/${active ? "reactiver" : "desactiver"}`, { reason }),
-      () => (active ? "Entité réactivée." : "Entité désactivée. Elle reste consultable."),
+      () => (active ? t.org.reactivated : t.org.deactivated),
     );
 
   if (entities === null) {
-    return <output>Chargement de l'organisation…</output>;
+    return <output>{t.org.loading}</output>;
   }
 
   return (
     <div className="org">
       <div className="org-head">
         <div>
-          <h1>Organisation</h1>
-          <p className="org-sub">Chaque code naît du code de son parent. Il ne change jamais.</p>
+          <h1>{t.org.title}</h1>
+          <p className="org-sub">{t.org.subtitle}</p>
         </div>
         {entities.length > 0 && (
           <label className="org-search">
-            Chercher un code ou un nom
+            {t.org.search}
             <input type="search" className="montant" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
         )}
@@ -145,9 +146,9 @@ export function OrganisationPage() {
 
       {entities.length === 0 ? (
         <section className="org-card org-empty">
-          <h2>Aucune organisation pour l'instant</h2>
-          <p>Commencez par créer la société mère. Son code sera SM01.</p>
-          {panel === "add" ? (
+          <h2>{t.org.emptyTitle}</h2>
+          <p>{canEdit ? t.org.emptyText : t.org.emptyReadOnly}</p>
+          {!canEdit ? null : panel === "add" ? (
             <AddEntityForm
               childType="societe_mere"
               nextCode="SM01"
@@ -157,14 +158,14 @@ export function OrganisationPage() {
             />
           ) : (
             <button type="button" className="org-btn org-btn--primary" onClick={() => setPanel("add")}>
-              {ADD_LABEL.societe_mere}
+              {t.org.add.societe_mere}
             </button>
           )}
         </section>
       ) : (
         <div className="org-columns">
-          <section aria-label="Arbre des entités" className="org-card org-tree">
-            {visible.length === 0 && <p className="org-note">Aucune entité ne correspond à « {query} ».</p>}
+          <section aria-label={t.org.tree} className="org-card org-tree">
+            {visible.length === 0 && <p className="org-note">{t.org.noMatch(query)}</p>}
             <ul>
               {visible.map((entity) => (
                 <li key={entity.code}>
@@ -177,7 +178,7 @@ export function OrganisationPage() {
                   >
                     <span className="org-node__name">
                       {entity.name}
-                      {!entity.is_active && <span className="org-badge org-badge--off">désactivée</span>}
+                      {!entity.is_active && <span className="org-badge org-badge--off">{t.org.inactiveBadge}</span>}
                     </span>
                     <span className="montant org-node__code">{entity.code}</span>
                   </button>
@@ -190,18 +191,18 @@ export function OrganisationPage() {
             <section aria-label={detail.name} className="org-card org-detail">
               <div className="org-detail__head">
                 <div>
-                  <p className="org-kind">{TYPE_LABEL[detail.type]}</p>
+                  <p className="org-kind">{t.org.types[detail.type]}</p>
                   <h2>{detail.name}</h2>
                   <p className="montant org-code">{detail.code}</p>
                 </div>
                 <span className={detail.is_active ? "org-badge org-badge--on" : "org-badge org-badge--off"}>
-                  {detail.is_active ? "Active" : "Désactivée"}
+                  {detail.is_active ? t.org.active : t.org.inactive}
                 </span>
               </div>
 
               {detail.lineage.length > 1 && (
                 <p className="org-lineage">
-                  <span className="org-kind">Rattachée à </span>
+                  <span className="org-kind">{t.org.attachedTo}</span>
                   {detail.lineage.slice(0, -1).map((ref, index) => (
                     <span key={ref.code}>
                       {index > 0 && " › "}
@@ -217,50 +218,55 @@ export function OrganisationPage() {
                 <>
                   <dl className="org-facts">
                     <div>
-                      <dt>Responsable</dt>
-                      <dd>{detail.manager_name ?? "Non renseigné"}</dd>
+                      <dt>{t.org.manager}</dt>
+                      <dd>{detail.manager_name ?? t.common.notProvided}</dd>
                     </div>
                     <div>
-                      <dt>Téléphone</dt>
-                      <dd className={detail.phone ? "montant" : undefined}>{detail.phone ?? "Non renseigné"}</dd>
+                      <dt>{t.org.phone}</dt>
+                      <dd className={detail.phone ? "montant" : undefined}>{detail.phone ?? t.common.notProvided}</dd>
                     </div>
                     <div>
-                      <dt>Adresse</dt>
-                      <dd>{detail.address ?? "Non renseignée"}</dd>
+                      <dt>{t.org.address}</dt>
+                      <dd>{detail.address ?? t.common.notProvidedF}</dd>
                     </div>
                     <div>
-                      <dt>Rattachements directs</dt>
+                      <dt>{t.org.directChildren}</dt>
                       <dd>{detail.children.length}</dd>
                     </div>
                   </dl>
+                  {canEdit ? (
                   <div className="org-actions">
                     {detail.is_active && (
                       <button type="button" className="org-btn org-btn--primary" onClick={() => setPanel("add")}>
-                        {ADD_LABEL[detail.next_child_type]}
+                        {t.org.add[detail.next_child_type]}
                       </button>
                     )}
                     <button type="button" className="org-btn" onClick={() => setPanel("edit")}>
-                      Modifier
+                      {t.org.edit}
                     </button>
                     {detail.is_active ? (
                       <button type="button" className="org-btn" onClick={() => setPanel("deactivate")}>
-                        Désactiver
+                        {t.org.deactivate}
                       </button>
                     ) : (
                       <button type="button" className="org-btn" onClick={() => setPanel("reactivate")}>
-                        Réactiver
+                        {t.org.reactivate}
                       </button>
                     )}
                   </div>
-                  {detail.next_child_code && (
+                  ) : (
+                    <p className="org-note org-note--box">{t.org.readOnly}</p>
+                  )}
+                  {canEdit && detail.next_child_code && (
                     <p className="org-note org-note--box">
-                      Prochain code sous cette entité : <span className="montant org-code">{detail.next_child_code}</span>
+                      {t.org.nextCode}
+                      <span className="montant org-code">{detail.next_child_code}</span>
                     </p>
                   )}
                 </>
               )}
 
-              {panel === "add" && (
+              {canEdit && panel === "add" && (
                 <AddEntityForm
                   childType={detail.next_child_type}
                   nextCode={detail.next_child_code}
@@ -269,24 +275,24 @@ export function OrganisationPage() {
                   onCancel={() => setPanel("view")}
                 />
               )}
-              {panel === "edit" && (
+              {canEdit && panel === "edit" && (
                 <EditEntityForm entity={detail} busy={busy} onSubmit={update} onCancel={() => setPanel("view")} />
               )}
-              {panel === "deactivate" && (
+              {canEdit && panel === "deactivate" && (
                 <ReasonForm
-                  title="Désactiver"
-                  help="L'entité reste consultable avec tout son historique, mais on ne peut plus rien y ajouter."
-                  confirmLabel="Désactiver"
+                  title={t.org.deactivate}
+                  help={t.org.deactivateHelp}
+                  confirmLabel={t.org.deactivate}
                   busy={busy}
                   onSubmit={setActive(false)}
                   onCancel={() => setPanel("view")}
                 />
               )}
-              {panel === "reactivate" && (
+              {canEdit && panel === "reactivate" && (
                 <ReasonForm
-                  title="Réactiver"
-                  help="L'entité redevient utilisable."
-                  confirmLabel="Réactiver"
+                  title={t.org.reactivate}
+                  help={t.org.reactivateHelp}
+                  confirmLabel={t.org.reactivate}
                   busy={busy}
                   onSubmit={setActive(true)}
                   onCancel={() => setPanel("view")}

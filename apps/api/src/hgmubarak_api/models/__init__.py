@@ -2,5 +2,6 @@
 
 from hgmubarak_api.models.audit import AuditLog
 from hgmubarak_api.models.entity import Entity
+from hgmubarak_api.models.user import LoginEvent, TrustedDevice, User, UserSession
 
-__all__ = ["AuditLog", "Entity"]
+__all__ = ["AuditLog", "Entity", "LoginEvent", "TrustedDevice", "User", "UserSession"]

@@ -1,6 +1,8 @@
 """Données de démonstration fictives : `uv run python -m hgmubarak_api.seed`.
 
-Sans effet si la société mère SM01 existe déjà. Refusé en production.
+Idempotent : ce qui existe déjà n'est pas recréé. Refusé en production.
+Comptes de démonstration (mot de passe DEMO_PASSWORD, à ne jamais réutiliser ailleurs) :
+administrateur 77 000 00 01, caissière 77 000 00 02.
 """
 
 from sqlalchemy import select
@@ -11,6 +13,10 @@ from hgmubarak_api.config import get_settings
 from hgmubarak_api.db import get_engine
 from hgmubarak_api.entites import EntiteCreate, create_entity
 from hgmubarak_api.models.entity import Entity
+from hgmubarak_api.models.user import User, UserRole
+from hgmubarak_api.utilisateurs import UserCreate, create_user
+
+DEMO_PASSWORD = "demo-hgm-2026"  # noqa: S105  (compte fictif, refusé en production)
 
 DEMO = [
     EntiteCreate(parent_code=None, type=EntityType.SOCIETE_MERE, name="Société mère"),
@@ -24,12 +30,34 @@ DEMO = [
     ),
 ]
 
+DEMO_USERS = [
+    UserCreate(phone="+221770000001", full_name="Admin Démo", role=UserRole.ADMIN),
+    UserCreate(
+        phone="+221770000002",
+        full_name="Awa Caissière",
+        role=UserRole.CAISSIER,
+        entity_code="SM01-SN-BM01-B01",
+    ),
+]
+
 
 def seed(session: Session) -> list[str]:
-    """Crée l'organisation de démonstration ; renvoie les codes créés (vide si déjà présente)."""
-    if session.scalar(select(Entity.id).where(Entity.code == "SM01")) is not None:
-        return []
-    return [create_entity(session, item, ip_address=None).code for item in DEMO]
+    """Crée l'organisation et les comptes de démonstration manquants ; renvoie ce qui est créé."""
+    created: list[str] = []
+    if session.scalar(select(Entity.id).where(Entity.code == "SM01")) is None:
+        created += [create_entity(session, item, ip_address=None).code for item in DEMO]
+    for user in DEMO_USERS:
+        if session.scalar(select(User.id).where(User.phone == user.phone)) is None:
+            create_user(
+                session,
+                user,
+                password=DEMO_PASSWORD,
+                must_change=False,
+                actor_id=None,
+                ip_address=None,
+            )
+            created.append(f"{user.full_name} ({user.phone})")
+    return created
 
 
 def main() -> None:  # pragma: no cover  (point d'entrée en ligne de commande)
@@ -37,7 +65,8 @@ def main() -> None:  # pragma: no cover  (point d'entrée en ligne de commande)
         raise SystemExit("Refusé : pas de données de démonstration en production.")
     with Session(get_engine()) as session:
         created = seed(session)
-    print("\n".join(f"Créé : {code}" for code in created) or "Données déjà présentes.")
+    print("\n".join(f"Créé : {item}" for item in created) or "Données déjà présentes.")
+    print(f"Mot de passe des comptes de démonstration : {DEMO_PASSWORD}")
 
 
 if __name__ == "__main__":

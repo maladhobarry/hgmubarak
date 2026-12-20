@@ -1,14 +1,13 @@
 """Routes du module Organisation (exigences ORG-01 à ORG-05, COD-01 à COD-05).
 
-À ce stade les routes ne sont pas encore protégées par la connexion (module AUT, étape suivante) :
-elles ne sont donc pas montées en production (voir main.py).
+Lecture : toute personne connectée. Écriture : administrateur, en attendant la grille des droits
+(module DRT). Chaque écriture est inscrite au journal d'audit avec son auteur.
 """
 
-import ipaddress
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -26,11 +25,10 @@ from hgmubarak_api.codification import (
     next_number,
     numbered_segment,
 )
-from hgmubarak_api.db import get_session
+from hgmubarak_api.deps import AdminDep, CurrentDep, SessionDep, client_ip
 from hgmubarak_api.models.entity import Entity
 
 router = APIRouter(prefix="/entites", tags=["organisation"])
-SessionDep = Annotated[Session, Depends(get_session)]
 
 
 # ---------- schémas ----------
@@ -103,14 +101,6 @@ def _out(entity: Entity) -> EntiteOut:
     )
 
 
-def _client_ip(request: Request) -> str | None:
-    host = request.client.host if request.client else None
-    try:
-        return str(ipaddress.ip_address(host)) if host else None
-    except ValueError:
-        return None
-
-
 def _get(session: Session, code: str, *, for_update: bool = False) -> Entity:
     query = select(Entity).where(Entity.code == code.upper())
     if for_update:
@@ -148,6 +138,7 @@ def _next_code(session: Session, parent: Entity | None) -> tuple[EntityType, str
 
 @router.get("", response_model=list[EntiteOut])
 def list_entites(
+    _: CurrentDep,
     session: SessionDep,
     sous: Annotated[
         str | None, Query(description="Code : cette entité et tout ce qui est en dessous")
@@ -167,7 +158,7 @@ def list_entites(
 
 
 @router.get("/{code}", response_model=EntiteDetail)
-def get_entite(code: str, session: SessionDep) -> EntiteDetail:
+def get_entite(code: str, _: CurrentDep, session: SessionDep) -> EntiteDetail:
     entity = _get(session, code)
     codes = lineage_codes(entity.code)
     lineage = {e.code: e for e in session.scalars(select(Entity).where(Entity.code.in_(codes)))}
@@ -181,7 +172,13 @@ def get_entite(code: str, session: SessionDep) -> EntiteDetail:
     )
 
 
-def create_entity(session: Session, payload: EntiteCreate, *, ip_address: str | None) -> Entity:
+def create_entity(
+    session: Session,
+    payload: EntiteCreate,
+    *,
+    ip_address: str | None,
+    actor_id: str | None = None,
+) -> Entity:
     """Crée une entité avec son code automatique, inscrite au journal d'audit (ORG-01, COD-01)."""
     parent = _get(session, payload.parent_code, for_update=True) if payload.parent_code else None
     if parent is not None and not parent.is_active:
@@ -220,6 +217,7 @@ def create_entity(session: Session, payload: EntiteCreate, *, ip_address: str | 
         object_type="entite",
         object_id=str(entity.id),
         entity_code=code,
+        actor_id=actor_id,
         after=entity.audit_view(),
         ip_address=ip_address,
     )
@@ -229,13 +227,18 @@ def create_entity(session: Session, payload: EntiteCreate, *, ip_address: str | 
 
 
 @router.post("", response_model=EntiteOut, status_code=status.HTTP_201_CREATED)
-def create_entite(payload: EntiteCreate, request: Request, session: SessionDep) -> EntiteOut:
-    return _out(create_entity(session, payload, ip_address=_client_ip(request)))
+def create_entite(
+    payload: EntiteCreate, request: Request, principal: AdminDep, session: SessionDep
+) -> EntiteOut:
+    entity = create_entity(
+        session, payload, ip_address=client_ip(request), actor_id=principal.user_id
+    )
+    return _out(entity)
 
 
 @router.patch("/{code}", response_model=EntiteOut)
 def update_entite(
-    code: str, payload: EntiteUpdate, request: Request, session: SessionDep
+    code: str, payload: EntiteUpdate, request: Request, principal: AdminDep, session: SessionDep
 ) -> EntiteOut:
     entity = _get(session, code, for_update=True)
     changes = payload.model_dump(exclude_unset=True)
@@ -251,9 +254,10 @@ def update_entite(
         object_type="entite",
         object_id=str(entity.id),
         entity_code=entity.code,
+        actor_id=principal.user_id,
         before=before,
         after=entity.audit_view(),
-        ip_address=_client_ip(request),
+        ip_address=client_ip(request),
     )
     session.commit()
     session.refresh(entity)
@@ -261,7 +265,7 @@ def update_entite(
 
 
 def _set_active(
-    code: str, active: bool, motif: Motif, request: Request, session: Session
+    code: str, active: bool, motif: Motif, request: Request, actor_id: str, session: Session
 ) -> EntiteOut:
     entity = _get(session, code, for_update=True)
     if entity.is_active is active:
@@ -275,9 +279,10 @@ def _set_active(
         object_type="entite",
         object_id=str(entity.id),
         entity_code=entity.code,
+        actor_id=actor_id,
         before=before,
         after=entity.audit_view(),
-        ip_address=_client_ip(request),
+        ip_address=client_ip(request),
         reason=motif.reason,
     )
     session.commit()
@@ -286,11 +291,15 @@ def _set_active(
 
 
 @router.post("/{code}/desactiver", response_model=EntiteOut)
-def deactivate_entite(code: str, motif: Motif, request: Request, session: SessionDep) -> EntiteOut:
+def deactivate_entite(
+    code: str, motif: Motif, request: Request, principal: AdminDep, session: SessionDep
+) -> EntiteOut:
     """ORG-05 : une entité désactivée reste consultable, on ne peut plus rien y ajouter."""
-    return _set_active(code, False, motif, request, session)
+    return _set_active(code, False, motif, request, principal.user_id, session)
 
 
 @router.post("/{code}/reactiver", response_model=EntiteOut)
-def reactivate_entite(code: str, motif: Motif, request: Request, session: SessionDep) -> EntiteOut:
-    return _set_active(code, True, motif, request, session)
+def reactivate_entite(
+    code: str, motif: Motif, request: Request, principal: AdminDep, session: SessionDep
+) -> EntiteOut:
+    return _set_active(code, True, motif, request, principal.user_id, session)
