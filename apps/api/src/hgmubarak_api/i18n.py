@@ -246,6 +246,123 @@ MESSAGES: dict[str, dict[Lang, str]] = {
         Lang.FR: "Commencez l'activation : scannez d'abord le code QR.",
         Lang.EN: "Start the setup first: scan the QR code.",
     },
+    # ---------- paramètres (PRM) ----------
+    "currency_code_invalid": {
+        Lang.FR: "Le code devise a 3 lettres (USD, GNF…).",
+        Lang.EN: "A currency code has 3 letters (USD, GNF…).",
+    },
+    "currency_exists": {
+        Lang.FR: "La devise {code} existe déjà.",
+        Lang.EN: "Currency {code} already exists.",
+    },
+    "currency_not_found": {
+        Lang.FR: "Devise introuvable : {code}",
+        Lang.EN: "Currency not found: {code}",
+    },
+    "currency_reference": {
+        Lang.FR: "La monnaie de référence n'a pas de taux : elle vaut toujours 1.",
+        Lang.EN: "The reference currency has no rate: it is always 1.",
+    },
+    "currency_inactive": {
+        Lang.FR: "La devise {code} est désactivée.",
+        Lang.EN: "Currency {code} is turned off.",
+    },
+    "rate_missing": {
+        Lang.FR: "Aucun taux pour {code}. Saisissez-le dans les paramètres.",
+        Lang.EN: "No rate for {code}. Enter it in the settings.",
+    },
+    "rates_failed": {
+        Lang.FR: "Le service de taux n'a pas répondu. Le dernier taux connu reste proposé.",
+        Lang.EN: "The rate service did not answer. The last known rate is still offered.",
+    },
+    "rates_manual_only": {
+        Lang.FR: "Aucun service de taux choisi : saisissez les taux à la main.",
+        Lang.EN: "No rate service chosen: enter the rates by hand.",
+    },
+    "mode_not_found": {
+        Lang.FR: "Mode de paiement introuvable.",
+        Lang.EN: "Payment method not found.",
+    },
+    "mode_exists": {
+        Lang.FR: "Ce mode de paiement existe déjà.",
+        Lang.EN: "This payment method already exists.",
+    },
+    "mode_off": {
+        Lang.FR: "Le mode {mode} n'est pas actif ici.",
+        Lang.EN: "{mode} is not available here.",
+    },
+    "category_not_found": {Lang.FR: "Catégorie introuvable.", Lang.EN: "Category not found."},
+    "category_exists": {
+        Lang.FR: "Cette catégorie existe déjà.",
+        Lang.EN: "This category already exists.",
+    },
+    "category_direction": {
+        Lang.FR: "Cette catégorie ne va pas avec ce sens (entrée ou sortie).",
+        Lang.EN: "This category does not match the direction (in or out).",
+    },
+    # ---------- caisses (CAI) ----------
+    "entity_inactive": {
+        Lang.FR: "L'entité {code} est désactivée : aucune opération possible.",
+        Lang.EN: "Unit {code} is turned off: no operation possible.",
+    },
+    "amount_required": {
+        Lang.FR: "Tapez un montant supérieur à zéro.",
+        Lang.EN: "Enter an amount above zero.",
+    },
+    "not_enough": {
+        Lang.FR: "Il n'y a que {available} en {mode}. Saisissez {available} au plus.",
+        Lang.EN: "There is only {available} in {mode}. Enter {available} at most.",
+    },
+    "movement_not_found": {Lang.FR: "Mouvement introuvable.", Lang.EN: "Movement not found."},
+    "movement_not_cancellable": {
+        Lang.FR: "Ce mouvement s'annule depuis son opération d'origine (transfert, client…).",
+        Lang.EN: "Cancel this movement from its original operation (transfer, customer…).",
+    },
+    "already_cancelled": {
+        Lang.FR: "Cette opération est déjà annulée.",
+        Lang.EN: "This operation is already cancelled.",
+    },
+    "transfer_same_mode": {
+        Lang.FR: "Choisissez un autre mode que celui de départ.",
+        Lang.EN: "Choose a different method from the starting one.",
+    },
+    "transfer_target_refused": {
+        Lang.FR: "Envoi possible vers la boutique mère, une sous-entité ou une entité voisine.",
+        Lang.EN: "You can send to the parent shop, a sub-unit or a neighbouring unit.",
+    },
+    "transfer_not_found": {Lang.FR: "Transfert introuvable.", Lang.EN: "Transfer not found."},
+    "transfer_not_pending": {
+        Lang.FR: "Ce transfert n'est plus en transit.",
+        Lang.EN: "This transfer is no longer in transit.",
+    },
+    # ---------- clients et particuliers (CRE, PAR) ----------
+    "client_not_found": {Lang.FR: "Client introuvable.", Lang.EN: "Customer not found."},
+    "client_phone_taken": {
+        Lang.FR: "Un client a déjà ce numéro : {name}.",
+        Lang.EN: "A customer already has this number: {name}.",
+    },
+    "receive_too_high": {
+        Lang.FR: "Ce client ne doit que {balance}. Saisissez {balance} au plus.",
+        Lang.EN: "This customer only owes {balance}. Enter {balance} at most.",
+    },
+    "due_in_past": {
+        Lang.FR: "L'échéance ne peut pas être dans le passé.",
+        Lang.EN: "The due date cannot be in the past.",
+    },
+    "op_not_found": {Lang.FR: "Opération introuvable.", Lang.EN: "Operation not found."},
+    "cancel_negative": {
+        Lang.FR: "Annulation impossible : annulez d'abord les remboursements qui suivent.",
+        Lang.EN: "Cannot cancel: first cancel the repayments that follow.",
+    },
+    "person_not_found": {Lang.FR: "Particulier introuvable.", Lang.EN: "Person not found."},
+    "person_receive_too_high": {
+        Lang.FR: "Il ne vous doit que {balance}. Saisissez {balance} au plus.",
+        Lang.EN: "They only owe you {balance}. Enter {balance} at most.",
+    },
+    "person_repay_too_high": {
+        Lang.FR: "Vous ne lui devez que {balance}. Saisissez {balance} au plus.",
+        Lang.EN: "You only owe them {balance}. Enter {balance} at most.",
+    },
 }
 
 

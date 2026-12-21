@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { AppShell, visiblePages, type Page } from "./components/AppShell";
 import { AccountPage } from "./features/account/AccountPage";
+import { CashPage } from "./features/cash/CashPage";
+import { ClientsPage } from "./features/clients/ClientsPage";
+import { SettingsPage } from "./features/settings/SettingsPage";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import { FirstPasswordPage } from "./features/auth/ChangePasswordForm";
 import { MfaEnrollPage, MfaVerifyPage } from "./features/auth/Mfa";
@@ -27,6 +30,9 @@ function Workspace({ me }: { me: Me }) {
           }}
         />
       )}
+      {page === "cash" && <CashPage me={me} />}
+      {page === "clients" && <ClientsPage me={me} />}
+      {page === "settings" && <SettingsPage me={me} />}
       {page === "users" && <UsersPage me={me} />}
       {page === "platform" && <PlatformPage />}
       {page === "account" && <AccountPage />}

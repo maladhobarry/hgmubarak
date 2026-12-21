@@ -8,17 +8,19 @@ import { LanguageSwitch } from "./LanguageSwitch";
 import { Logo } from "./Logo";
 import "./AppShell.css";
 
-export type Page = "organisation" | "account" | "users" | "platform";
+export type Page = "cash" | "clients" | "organisation" | "account" | "users" | "settings" | "platform";
 
-type NavKey = Page | "settings" | "audit";
+type NavKey = Page | "audit";
 type NavItem = { key: NavKey; icon: IconName; soon?: boolean };
 
 const NAV: NavItem[] = [
   { key: "platform", icon: "societe_mere" },
+  { key: "cash", icon: "cash" },
+  { key: "clients", icon: "clients" },
   { key: "organisation", icon: "organisation" },
   { key: "users", icon: "users" },
+  { key: "settings", icon: "settings" },
   { key: "account", icon: "account" },
-  { key: "settings", icon: "settings", soon: true },
   { key: "audit", icon: "audit", soon: true },
 ];
 
@@ -28,11 +30,20 @@ export function visiblePages(me: NonNullable<ReturnType<typeof useAuth>["me"]>):
     return ["platform", "account"];
   }
   const pages: Page[] = [];
+  if (can(me, "caisses", "lire")) {
+    pages.push("cash");
+  }
+  if (can(me, "credits", "lire")) {
+    pages.push("clients");
+  }
   if (can(me, "organisation", "lire")) {
     pages.push("organisation");
   }
   if (can(me, "utilisateurs", "lire")) {
     pages.push("users");
+  }
+  if (can(me, "parametres", "lire")) {
+    pages.push("settings");
   }
   pages.push("account");
   return pages;

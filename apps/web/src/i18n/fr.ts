@@ -1,9 +1,12 @@
+import { financeFr } from "./finance.fr";
+
 /**
  * Tous les textes de l'interface, en français. Une autre langue (wolof…) est un fichier
  * du même type `Messages` : TypeScript signale tout texte manquant.
  * Les textes qui contiennent une valeur sont des fonctions.
  */
 export const fr = {
+  finance: financeFr,
   common: {
     save: "Enregistrer",
     saving: "Enregistrement…",
@@ -71,6 +74,8 @@ export const fr = {
     platformRole: "Plateforme",
     nav: {
       platform: "Organisations clientes",
+      cash: "Caisses",
+      clients: "Clients et crédits",
       organisation: "Organisation",
       account: "Mon compte",
       users: "Utilisateurs et droits",

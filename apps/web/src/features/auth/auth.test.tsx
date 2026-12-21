@@ -119,7 +119,7 @@ describe("Connexion", () => {
   });
 
   it("revient à la connexion quand la session a expiré côté serveur", async () => {
-    mockApi({ "GET /entites": () => json({ detail: "Votre session a expiré. Reconnectez-vous." }, 401) });
+    mockApi({ "GET /caisses/soldes": () => json({ detail: "Votre session a expiré. Reconnectez-vous." }, 401) });
     render(<App />);
     expect(await screen.findByText("Votre session a expiré. Reconnectez-vous.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Se connecter" })).toBeInTheDocument();

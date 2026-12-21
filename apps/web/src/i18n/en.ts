@@ -1,7 +1,9 @@
+import { financeEn } from "./finance.en";
 import type { Messages } from "./fr";
 
 /** English. Same keys as fr.ts: TypeScript reports any missing text. */
 export const en: Messages = {
+  finance: financeEn,
   common: {
     save: "Save",
     saving: "Saving…",
@@ -71,6 +73,8 @@ export const en: Messages = {
     platformRole: "Platform",
     nav: {
       platform: "Client organisations",
+      cash: "Cash boxes",
+      clients: "Customers and credit",
       organisation: "Organisation",
       account: "My account",
       users: "Users and rights",

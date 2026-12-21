@@ -9,10 +9,22 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from hgmubarak_api import __version__, auth, droits, entites, mfa, tenants, utilisateurs
+from hgmubarak_api import (
+    __version__,
+    auth,
+    caisses,
+    clients,
+    droits,
+    entites,
+    mfa,
+    parametres,
+    tenants,
+    utilisateurs,
+)
 from hgmubarak_api.config import Settings, get_settings
 from hgmubarak_api.i18n import FieldHTTPException, set_language, tr
 from hgmubarak_api.logging import configure_logging, get_logger
+from hgmubarak_api.rates import http_json
 
 SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
@@ -43,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings = settings
+    app.state.fetch_rates = http_json  # remplacé dans les tests
 
     @app.exception_handler(FieldHTTPException)
     async def field_error_handler(_request: Request, exc: FieldHTTPException) -> JSONResponse:
@@ -52,7 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH"],
+        allow_methods=["GET", "POST", "PATCH", "PUT"],
         allow_headers=["Content-Type", "X-Request-ID", "Accept-Language", CLIENT_HEADER],
     )
 
@@ -91,6 +104,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(droits.router)
     app.include_router(tenants.router)
     app.include_router(entites.router)
+    app.include_router(parametres.router)
+    app.include_router(caisses.router)
+    app.include_router(clients.router)
+    app.include_router(clients.persons)
 
     @app.get("/health", tags=["supervision"])
     def health() -> dict[str, str]:

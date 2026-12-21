@@ -23,13 +23,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** La première page est « Caisses » : on ouvre « Organisation » depuis le menu. */
+async function openOrganisation() {
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Organisation" }));
+}
+
 describe("Organisation", () => {
   it("affiche l'arbre et la fiche de la première entité", async () => {
     mockApi({
       "GET /entites": () => [ROOT, SHOP, B1],
       "GET /entites/SM01": () => detailOf(ROOT, { next_child_type: "pays", next_child_code: null }),
     });
-    render(<App />);
+    await openOrganisation();
     const tree = await screen.findByRole("region", { name: "Arbre des entités" });
     expect(within(tree).getByText("SM01-SN-BM01-B01")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Ajouter un pays" })).toBeInTheDocument();
@@ -40,7 +46,7 @@ describe("Organisation", () => {
       "GET /entites": () => [],
       "POST /entites": () => new Response(JSON.stringify(ROOT), { status: 201 }),
     });
-    render(<App />);
+    await openOrganisation();
     await userEvent.click(await screen.findByRole("button", { name: "Créer la société mère" }));
     await userEvent.type(screen.getByLabelText("Nom"), "Société mère");
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
@@ -61,7 +67,7 @@ describe("Organisation", () => {
         return new Response(JSON.stringify(created), { status: 201 });
       },
     });
-    render(<App />);
+    await openOrganisation();
     await userEvent.click(await screen.findByRole("button", { name: /^Boutique mère Dakar/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Ajouter une branche" }));
     expect(screen.getAllByText("SM01-SN-BM01-B02").length).toBeGreaterThan(0);
@@ -79,7 +85,7 @@ describe("Organisation", () => {
       "POST /entites/SM01/desactiver": () =>
         new Response(JSON.stringify({ detail: "Entité introuvable : SM01" }), { status: 404 }),
     });
-    render(<App />);
+    await openOrganisation();
     await userEvent.click(await screen.findByRole("button", { name: "Désactiver" }));
     await userEvent.type(screen.getByLabelText("Motif"), "Boutique fermée");
     await userEvent.click(screen.getAllByRole("button", { name: "Désactiver" }).at(-1)!);
@@ -94,7 +100,7 @@ describe("Organisation", () => {
       }
       throw new TypeError("réseau");
     });
-    render(<App />);
+    await openOrganisation();
     expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de joindre le serveur");
   });
 
@@ -106,7 +112,7 @@ describe("Organisation", () => {
       },
       CASHIER,
     );
-    render(<App />);
+    await openOrganisation();
     expect(await screen.findByText(/Consultation seule/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ajouter un pays" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Modifier" })).not.toBeInTheDocument();
@@ -119,7 +125,7 @@ describe("Arbre repliable", () => {
       "GET /entites": () => [ROOT, SHOP, B1],
       "GET /entites/SM01": () => detailOf(ROOT, { next_child_type: "pays", next_child_code: null }),
     });
-    render(<App />);
+    await openOrganisation();
     const tree = await screen.findByRole("region", { name: "Arbre des entités" });
     await userEvent.click(within(tree).getByRole("button", { name: "Replier Boutique mère Dakar" }));
     expect(within(tree).queryByText("SM01-SN-BM01-B01")).not.toBeInTheDocument();
@@ -135,7 +141,7 @@ describe("Arbre repliable", () => {
       "POST /entites": () => new Response(JSON.stringify({ ...ROOT, code: "SM02", name: "Groupe 2" }), { status: 201 }),
       "GET /entites/SM02": () => detailOf({ ...ROOT, code: "SM02", name: "Groupe 2" }),
     });
-    render(<App />);
+    await openOrganisation();
     await userEvent.click(await screen.findByRole("button", { name: "Nouvelle société mère" }));
     await userEvent.type(screen.getByLabelText("Nom"), "Groupe 2");
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));

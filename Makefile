@@ -1,4 +1,4 @@
-.PHONY: setup db migrate seed plateforme dev api web check check-api check-web format
+.PHONY: setup db migrate seed taux plateforme dev api web check check-api check-web format
 
 API_PORT ?= 8010
 HGM_DATABASE_URL ?= postgresql+psycopg://hgm:hgm@localhost:5432/hgm
@@ -19,6 +19,9 @@ migrate:
 
 seed:
 	$(API) uv run python -m hgmubarak_api.seed
+
+taux:
+	$(API) uv run python -m hgmubarak_api.rates
 
 plateforme:
 	$(API) uv run python -m hgmubarak_api.create_admin

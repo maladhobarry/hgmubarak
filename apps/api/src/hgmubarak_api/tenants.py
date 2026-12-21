@@ -19,6 +19,7 @@ from hgmubarak_api.audit import record_audit
 from hgmubarak_api.db import use_bypass, use_tenant
 from hgmubarak_api.deps import FORBIDDEN, Principal, SessionDep, client_ip, current_principal
 from hgmubarak_api.i18n import error
+from hgmubarak_api.ledger import provision_finance
 from hgmubarak_api.models.role import Role, RolePermission
 from hgmubarak_api.models.tenant import Tenant
 from hgmubarak_api.models.user import User, UserRole
@@ -99,6 +100,12 @@ SYSTEM_ROLES: list[tuple[str, str, bool, bool, bool, bool, frozenset[Grant]]] = 
         grants(dict.fromkeys(Module, "LE")),
     ),
 ]
+
+
+def provision_tenant(db: Session, tenant: Tenant) -> None:
+    """Tout ce qu'une nouvelle organisation reçoit : rôles, réglages, devises, modes, catégories."""
+    provision_roles(db, tenant)
+    provision_finance(db, tenant.id)
 
 
 def provision_roles(db: Session, tenant: Tenant) -> None:
@@ -201,7 +208,7 @@ def create_tenant(
     tenant = Tenant(code=code, name=name)
     db.add(tenant)
     db.flush()
-    provision_roles(db, tenant)
+    provision_tenant(db, tenant)
     record_audit(
         db,
         action="organisation_cliente.creer",

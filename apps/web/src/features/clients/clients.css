@@ -1,0 +1,41 @@
+.cli-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cli-detail > .ui-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.cli-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cli-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cli-contact {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.fin-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: none;
+}
+
+.fin-box-picker {
+  flex: 0 1 360px;
+}

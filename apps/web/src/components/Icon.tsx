@@ -25,7 +25,19 @@ export type IconName =
   | "pays"
   | "boutique_mere"
   | "branche"
-  | "sous_branche";
+  | "sous_branche"
+  | "cash"
+  | "clients"
+  | "arrow_in"
+  | "arrow_out"
+  | "send"
+  | "swap"
+  | "erase"
+  | "truck"
+  | "download"
+  | "clock"
+  | "back"
+  | "message";
 
 const PATHS: Record<IconName, string[]> = {
   organisation: ["M9 3h6v5H9z", "M12 8v3", "M6 11h12", "M6 11v3", "M18 11v3", "M3 14h6v6H3z", "M15 14h6v6h-6z"],
@@ -51,6 +63,18 @@ const PATHS: Record<IconName, string[]> = {
   boutique_mere: ["M3.5 9 5 4h14l1.5 5", "M3.5 9a2.8 2.8 0 0 0 5.7 0 2.8 2.8 0 0 0 5.6 0 2.8 2.8 0 0 0 5.7 0", "M5 12v9h14v-9", "M10 21v-5h4v5"],
   branche: ["M5 9.5 6.5 5h11L19 9.5", "M5 9.5a3.5 3.5 0 0 0 7 0 3.5 3.5 0 0 0 7 0", "M6.5 12.5V20h11v-7.5"],
   sous_branche: ["M7 10.5 8 7h8l1 3.5", "M7 10.5a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0", "M8 12.5V18h8v-5.5"],
+  cash: ["M3 7h18v12H3z", "M3 11h18", "M16 15h.01"],
+  clients: ["M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", "M2.5 20c1-3.4 3.4-5 6.5-5s5.5 1.6 6.5 5", "M15 14l2 2 4-4"],
+  arrow_in: ["M12 4v13", "M6 11l6 6 6-6", "M5 20h14"],
+  arrow_out: ["M12 20V7", "M6 13l6-6 6 6", "M5 4h14"],
+  send: ["M4 12h14", "M13 6l6 6-6 6"],
+  swap: ["M4 8h13", "M14 4l4 4-4 4", "M20 16H7", "M10 12l-4 4 4 4"],
+  erase: ["M9 5h11v14H9l-6-7z", "M12 9l6 6", "M18 9l-6 6"],
+  truck: ["M3 7h11v9H3z", "M14 10h4l3 3v3h-7", "M7 18a1.8 1.8 0 1 0 0-.01", "M17 18a1.8 1.8 0 1 0 0-.01"],
+  download: ["M12 4v11", "M7 10l5 5 5-5", "M5 20h14"],
+  clock: ["M12 20.5a8.5 8.5 0 1 0 0-17 8.5 8.5 0 0 0 0 17z", "M12 7.5V12l3 2"],
+  back: ["M15 5l-7 7 7 7"],
+  message: ["M4 5h16v11H9l-5 4z", "M8 10h8"],
 };
 
 type IconProps = { name: IconName; size?: number; className?: string };

@@ -20,7 +20,7 @@ from hgmubarak_api.db import configure_engine, get_session, use_bypass, use_tena
 from hgmubarak_api.main import CLIENT_HEADER, create_app
 from hgmubarak_api.models.tenant import Tenant
 from hgmubarak_api.models.user import User, UserRole
-from hgmubarak_api.tenants import provision_roles
+from hgmubarak_api.tenants import provision_tenant
 from hgmubarak_api.utilisateurs import UserCreate, create_user
 
 PASSWORD = "un-mot-de-passe-solide"
@@ -58,7 +58,7 @@ def new_tenant(db: Session, name: str) -> Tenant:
     tenant = Tenant(code=name.lower().replace(" ", "-"), name=name)
     db.add(tenant)
     db.flush()
-    provision_roles(db, tenant)
+    provision_tenant(db, tenant)
     use_tenant(db, tenant.id)
     return tenant
 
@@ -125,3 +125,21 @@ def api(client_factory: MakeClient, make_user: MakeUser) -> TestClient:
     """Client connecté en administrateur."""
     make_user(ADMIN_PHONE, UserRole.ADMIN, full_name="Admin Test")
     return login(client_factory(), ADMIN_PHONE)
+
+
+@pytest.fixture
+def shop(api: TestClient) -> dict[str, str]:
+    """Société mère, Sénégal, une boutique mère et deux branches (codes donnés par le serveur)."""
+
+    def create(**body: object) -> str:
+        response = api.post("/entites", json=body)
+        assert response.status_code == 201, response.text
+        code: str = response.json()["code"]
+        return code
+
+    root = create(type="societe_mere", name="Groupe")
+    country = create(parent_code=root, type="pays", name="Sénégal", country_code="SN")
+    bm = create(parent_code=country, type="boutique_mere", name="Boutique mère Dakar")
+    b1 = create(parent_code=bm, type="branche", name="Médina")
+    b2 = create(parent_code=bm, type="branche", name="Thiès")
+    return {"root": root, "country": country, "bm": bm, "b1": b1, "b2": b2}
