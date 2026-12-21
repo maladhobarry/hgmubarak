@@ -1,4 +1,19 @@
-export type Role = "admin" | "gerant" | "caissier" | "auditeur";
+export type ModuleCode =
+  | "organisation"
+  | "caisses"
+  | "credits"
+  | "fournisseurs"
+  | "pieces"
+  | "tableaux"
+  | "parametres"
+  | "audit"
+  | "utilisateurs";
+
+export type ActionCode = "lire" | "creer" | "modifier" | "supprimer" | "valider" | "exporter";
+
+export type Permissions = Partial<Record<ModuleCode, ActionCode[]>>;
+
+export type RoleSummary = { code: string; name: string; is_admin: boolean; pin_allowed: boolean };
 
 export type LoginMethod = "mot_de_passe" | "pin";
 
@@ -7,7 +22,8 @@ export type Me = {
   phone: string;
   full_name: string;
   first_name: string;
-  role: Role;
+  role: RoleSummary;
+  permissions: Permissions;
   entity: { code: string; name: string } | null;
   must_change_password: boolean;
   method: LoginMethod;

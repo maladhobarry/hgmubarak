@@ -10,8 +10,11 @@ import "./organisation.css";
 
 type Panel = "view" | "add" | "edit" | "deactivate" | "reactivate";
 
-/** `canEdit` : provisoire, l'administrateur seul (la grille des droits arrive avec DRT). */
-export function OrganisationPage({ canEdit }: { canEdit: boolean }) {
+export type OrgRights = { create: boolean; edit: boolean; disable: boolean };
+
+/** `rights` : cases cochées dans la grille des droits (module « organisation »). */
+export function OrganisationPage({ rights }: { rights: OrgRights }) {
+  const canEdit = rights.create || rights.edit || rights.disable;
   const t = useT();
   const errorText = useCallback((error: unknown) => errorMessage(t, error), [t]);
   const [entities, setEntities] = useState<Entity[] | null>(null);
@@ -156,8 +159,8 @@ export function OrganisationPage({ canEdit }: { canEdit: boolean }) {
             <Icon name="societe_mere" size={32} />
           </span>
           <h2>{t.org.emptyTitle}</h2>
-          <p>{canEdit ? t.org.emptyText : t.org.emptyReadOnly}</p>
-          {!canEdit ? null : panel === "add" ? (
+          <p>{rights.create ? t.org.emptyText : t.org.emptyReadOnly}</p>
+          {!rights.create ? null : panel === "add" ? (
             <AddEntityForm
               childType="societe_mere"
               nextCode="SM01"
@@ -270,22 +273,25 @@ export function OrganisationPage({ canEdit }: { canEdit: boolean }) {
                   </dl>
                   {canEdit ? (
                     <div className="ui-actions">
-                      {detail.is_active && (
+                      {rights.create && detail.is_active && (
                         <button type="button" className="ui-btn ui-btn--primary" onClick={() => setPanel("add")}>
                           <Icon name="plus" size={20} />
                           {t.org.add[detail.next_child_type]}
                         </button>
                       )}
-                      <button type="button" className="ui-btn" onClick={() => setPanel("edit")}>
-                        <Icon name="edit" size={20} />
-                        {t.org.edit}
-                      </button>
-                      {detail.is_active ? (
+                      {rights.edit && (
+                        <button type="button" className="ui-btn" onClick={() => setPanel("edit")}>
+                          <Icon name="edit" size={20} />
+                          {t.org.edit}
+                        </button>
+                      )}
+                      {detail.is_active && rights.disable && (
                         <button type="button" className="ui-btn ui-btn--danger" onClick={() => setPanel("deactivate")}>
                           <Icon name="power" size={20} />
                           {t.org.deactivate}
                         </button>
-                      ) : (
+                      )}
+                      {!detail.is_active && rights.edit && (
                         <button type="button" className="ui-btn" onClick={() => setPanel("reactivate")}>
                           <Icon name="power" size={20} />
                           {t.org.reactivate}
@@ -298,7 +304,7 @@ export function OrganisationPage({ canEdit }: { canEdit: boolean }) {
                       {t.org.readOnly}
                     </p>
                   )}
-                  {canEdit && detail.next_child_code && (
+                  {rights.create && detail.next_child_code && (
                     <p className="ui-box">
                       {t.org.nextCode}
                       <span className="montant org-code">{detail.next_child_code}</span>
@@ -307,7 +313,7 @@ export function OrganisationPage({ canEdit }: { canEdit: boolean }) {
                 </div>
               )}
 
-              {canEdit && panel === "add" && (
+              {rights.create && panel === "add" && (
                 <AddEntityForm
                   childType={detail.next_child_type}
                   nextCode={detail.next_child_code}
@@ -316,10 +322,10 @@ export function OrganisationPage({ canEdit }: { canEdit: boolean }) {
                   onCancel={() => setPanel("view")}
                 />
               )}
-              {canEdit && panel === "edit" && (
+              {rights.edit && panel === "edit" && (
                 <EditEntityForm entity={detail} busy={busy} onSubmit={update} onCancel={() => setPanel("view")} />
               )}
-              {canEdit && panel === "deactivate" && (
+              {rights.disable && panel === "deactivate" && (
                 <ReasonForm
                   title={t.org.deactivate}
                   help={t.org.deactivateHelp}
@@ -329,7 +335,7 @@ export function OrganisationPage({ canEdit }: { canEdit: boolean }) {
                   onCancel={() => setPanel("view")}
                 />
               )}
-              {canEdit && panel === "reactivate" && (
+              {rights.edit && panel === "reactivate" && (
                 <ReasonForm
                   title={t.org.reactivate}
                   help={t.org.reactivateHelp}

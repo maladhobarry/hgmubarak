@@ -47,7 +47,9 @@ def test_login_sets_httponly_cookie_and_returns_profile(
     assert "samesite=lax" in cookie.lower()
     me = response.json()
     assert me["first_name"] == "Awa"
-    assert me["role"] == "caissier"
+    assert me["role"]["code"] == "caissier"
+    assert me["role"]["pin_allowed"] is True
+    assert me["permissions"]["organisation"] == ["lire"]
     assert me["method"] == "mot_de_passe"
     assert me["idle_minutes"] == 15
     assert "password_hash" not in me
@@ -288,7 +290,7 @@ def test_pin_is_for_cashiers_with_password_session(
 ) -> None:
     refused = api.post("/auth/appareil/pin", json={"pin": PIN})
     assert refused.status_code == 403
-    assert refused.json()["detail"] == "Le code PIN est réservé aux caissiers."
+    assert refused.json()["detail"] == "Le code PIN n'est pas prévu pour votre rôle."
 
     device = cashier_with_pin(client_factory, make_user)
     device.post("/auth/pin", json={"pin": PIN})

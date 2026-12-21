@@ -37,7 +37,7 @@ Exigences AUT du cahier des charges v2. Référence : OWASP ASVS 5.0, niveau L3 
 
 **Premier administrateur** : `make admin`, saisie masquée, aussi utilisable sur le serveur de production.
 
-**Droits provisoires** : lecture pour toute personne connectée, écriture et gestion des comptes pour l'administrateur. La grille module × action (DRT) remplacera ce contrôle.
+**Droits** : voir ADR 0008 (grille par module et par action, périmètre).
 
 ## Conséquences
 

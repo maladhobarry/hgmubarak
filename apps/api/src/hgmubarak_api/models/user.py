@@ -11,12 +11,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from hgmubarak_api.db import Base
 from hgmubarak_api.models.entity import Entity
+from hgmubarak_api.models.role import Role
 
 
 class UserRole(StrEnum):
-    """Rôles de départ. La grille fine des droits (module et action) arrive avec le module DRT."""
+    """Codes des rôles fournis avec l'application (table `role`, ADR 0008)."""
 
     ADMIN = "admin"
+    RESPONSABLE = "responsable_bm"
     GERANT = "gerant"
     CAISSIER = "caissier"
     AUDITEUR = "auditeur"
@@ -27,9 +29,6 @@ class LoginMethod(StrEnum):
     PIN = "pin"
 
 
-USER_ROLE = Enum(
-    UserRole, name="user_role", values_callable=lambda e: [m.value for m in e], create_type=False
-)
 LOGIN_METHOD = Enum(
     LoginMethod,
     name="login_method",
@@ -48,7 +47,9 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     phone: Mapped[str] = mapped_column(String(16), unique=True, nullable=False)
     full_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    role: Mapped[UserRole] = mapped_column(USER_ROLE, nullable=False)
+    role_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("role.id", ondelete="RESTRICT"), index=True
+    )
     # Périmètre : l'entité et tout ce qui est en dessous ; vide = toute l'organisation.
     entity_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("entity.id", ondelete="RESTRICT"), index=True
@@ -69,6 +70,7 @@ class User(Base):
     )
 
     entity: Mapped[Entity | None] = relationship(lazy="selectin")
+    role: Mapped[Role] = relationship(lazy="selectin")
 
     @property
     def first_name(self) -> str:
@@ -79,7 +81,7 @@ class User(Base):
         return {
             "phone": self.phone,
             "full_name": self.full_name,
-            "role": self.role.value,
+            "role": self.role.code,
             "entity_code": self.entity.code if self.entity else None,
             "is_active": self.is_active,
             "locked": self.locked_at is not None,

@@ -30,9 +30,9 @@ from hgmubarak_api.models.user import (
     LoginMethod,
     TrustedDevice,
     User,
-    UserRole,
     UserSession,
 )
+from hgmubarak_api.permissions import permission_map
 from hgmubarak_api.security import (
     RuleError,
     check_password,
@@ -54,7 +54,7 @@ ACCOUNT_DISABLED = "Ce compte est désactivé. Adressez-vous à votre gérant."
 WRONG_PIN = "Code PIN incorrect."
 PIN_LOCKED = "Code PIN bloqué après 5 erreurs. Connectez-vous avec votre mot de passe."
 PIN_UNAVAILABLE = "Le code PIN n'est pas activé sur cet appareil."
-PIN_CASHIERS_ONLY = "Le code PIN est réservé aux caissiers."
+PIN_CASHIERS_ONLY = "Le code PIN n'est pas prévu pour votre rôle."
 PIN_NEEDS_LOGIN = "Pour changer le code PIN, connectez-vous avec votre mot de passe."
 CURRENT_MISMATCH = "Le mot de passe actuel est incorrect."
 DEVICE_COOKIE_DAYS = 365
@@ -87,12 +87,21 @@ class EntityRefOut(BaseModel):
     name: str
 
 
+class RoleOut(BaseModel):
+    code: str
+    name: str
+    is_admin: bool
+    pin_allowed: bool
+
+
 class Me(BaseModel):
     id: uuid.UUID
     phone: str
     full_name: str
     first_name: str
-    role: UserRole
+    role: RoleOut
+    # Droits effectifs : {"organisation": ["lire", "creer"], …} (grille DRT)
+    permissions: dict[str, list[str]]
     entity: EntityRefOut | None
     must_change_password: bool
     method: LoginMethod
@@ -123,7 +132,13 @@ def _me(session: UserSession, settings: Settings) -> Me:
         phone=user.phone,
         full_name=user.full_name,
         first_name=user.first_name,
-        role=user.role,
+        role=RoleOut(
+            code=user.role.code,
+            name=user.role.name,
+            is_admin=user.role.is_admin,
+            pin_allowed=user.role.pin_allowed,
+        ),
+        permissions=permission_map(user.role.grants),
         entity=EntityRefOut(code=user.entity.code, name=user.entity.name) if user.entity else None,
         must_change_password=user.must_change_password,
         method=session.method,
@@ -303,7 +318,7 @@ def login_with_pin(
         raise HTTPException(status.HTTP_423_LOCKED, PIN_LOCKED)
     if user.locked_at is not None:
         raise HTTPException(status.HTTP_423_LOCKED, ACCOUNT_LOCKED)
-    if not user.is_active or user.role is not UserRole.CAISSIER:
+    if not user.is_active or not user.role.pin_allowed:
         raise HTTPException(status.HTTP_403_FORBIDDEN, ACCOUNT_DISABLED)
 
     if not verify_secret(device.pin_hash, body.pin):
@@ -358,7 +373,7 @@ def set_device_pin(
 ) -> None:
     """Autorise cet appareil et y active (ou change) le code PIN du caissier connecté."""
     user = principal.session.user
-    if user.role is not UserRole.CAISSIER:
+    if not user.role.pin_allowed:
         raise HTTPException(status.HTTP_403_FORBIDDEN, PIN_CASHIERS_ONLY)
     if principal.session.method is not LoginMethod.PASSWORD:
         raise HTTPException(status.HTTP_403_FORBIDDEN, PIN_NEEDS_LOGIN)

@@ -55,6 +55,7 @@
 /* ---------- arbre ---------- */
 .org-tree {
   flex: 1 1 360px;
+  min-width: 0;
   padding: 12px;
   position: sticky;
   top: 84px;
@@ -203,6 +204,7 @@
 /* ---------- fiche ---------- */
 .org-detail {
   flex: 2 1 440px;
+  min-width: 0;
   padding: 28px;
   display: flex;
   flex-direction: column;

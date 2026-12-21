@@ -1,22 +1,36 @@
 import type { ReactNode } from "react";
 import { useAuth } from "../features/auth/AuthContext";
 import { useT } from "../i18n";
+import { can } from "../lib/rights";
 import { Icon, type IconName } from "./Icon";
 import { Logo } from "./Logo";
 import "./AppShell.css";
 
-export type Page = "organisation" | "account";
+export type Page = "organisation" | "account" | "users";
 
-type NavKey = Page | "users" | "settings" | "audit";
+type NavKey = Page | "settings" | "audit";
 type NavItem = { key: NavKey; icon: IconName; soon?: boolean };
 
 const NAV: NavItem[] = [
   { key: "organisation", icon: "organisation" },
+  { key: "users", icon: "users" },
   { key: "account", icon: "account" },
-  { key: "users", icon: "users", soon: true },
   { key: "settings", icon: "settings", soon: true },
   { key: "audit", icon: "audit", soon: true },
 ];
+
+/** Pages visibles selon la grille des droits ; « Mon compte » est toujours là. */
+export function visiblePages(me: NonNullable<ReturnType<typeof useAuth>["me"]>): Page[] {
+  const pages: Page[] = [];
+  if (can(me, "organisation", "lire")) {
+    pages.push("organisation");
+  }
+  if (can(me, "utilisateurs", "lire")) {
+    pages.push("users");
+  }
+  pages.push("account");
+  return pages;
+}
 
 const initials = (fullName: string) =>
   fullName
@@ -31,6 +45,7 @@ type Props = { page: Page; onNavigate: (page: Page) => void; children: ReactNode
 export function AppShell({ page, onNavigate, children }: Props) {
   const t = useT();
   const { me, signOut } = useAuth();
+  const allowed = me ? visiblePages(me) : [];
   return (
     <div className="shell">
       <header className="shell__top">
@@ -47,7 +62,7 @@ export function AppShell({ page, onNavigate, children }: Props) {
             </span>
             <p className="shell__hello">
               {t.shell.hello(me.first_name)}
-              <small>{t.roles[me.role]}</small>
+              <small>{me.role.name}</small>
             </p>
             <button type="button" className="shell__logout" aria-label={t.shell.logout} onClick={() => void signOut()}>
               <Icon name="logout" size={20} />
@@ -58,7 +73,7 @@ export function AppShell({ page, onNavigate, children }: Props) {
       </header>
       <div className="shell__body">
         <nav aria-label={t.shell.menu} className="shell__nav">
-          {NAV.map((item) =>
+          {NAV.filter((item) => item.soon || allowed.includes(item.key as Page)).map((item) =>
             item.soon ? (
               <span key={item.key} className="shell__link shell__link--soon" aria-disabled="true">
                 <Icon name={item.icon} />

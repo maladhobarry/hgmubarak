@@ -2,7 +2,7 @@
 
 Idempotent : ce qui existe déjà n'est pas recréé. Refusé en production.
 Comptes de démonstration (mot de passe DEMO_PASSWORD, à ne jamais réutiliser ailleurs) :
-administrateur 77 000 00 01, caissière 77 000 00 02.
+administrateur 77 000 00 01, caissière 77 000 00 02, gérant 77 000 00 03.
 """
 
 from sqlalchemy import select
@@ -36,6 +36,12 @@ DEMO_USERS = [
         phone="+221770000002",
         full_name="Awa Caissière",
         role=UserRole.CAISSIER,
+        entity_code="SM01-SN-BM01-B01",
+    ),
+    UserCreate(
+        phone="+221770000003",
+        full_name="Moussa Gérant",
+        role=UserRole.GERANT,
         entity_code="SM01-SN-BM01-B01",
     ),
 ]

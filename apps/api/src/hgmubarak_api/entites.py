@@ -1,13 +1,14 @@
 """Routes du module Organisation (exigences ORG-01 à ORG-05, COD-01 à COD-05).
 
-Lecture : toute personne connectée. Écriture : administrateur, en attendant la grille des droits
-(module DRT). Chaque écriture est inscrite au journal d'audit avec son auteur.
+Droits (ADR 0008) : module « organisation » de la grille ; lire, créer, modifier, supprimer
+(= désactiver avec un motif). Chacun ne voit et ne touche que son périmètre : son entité, et
+ses sous-entités si son rôle le prévoit. Chaque écriture est inscrite au journal d'audit.
 """
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -25,10 +26,16 @@ from hgmubarak_api.codification import (
     next_number,
     numbered_segment,
 )
-from hgmubarak_api.deps import AdminDep, CurrentDep, SessionDep, client_ip
+from hgmubarak_api.deps import FORBIDDEN, Principal, SessionDep, client_ip, require
 from hgmubarak_api.models.entity import Entity
+from hgmubarak_api.permissions import Action, Module
 
 router = APIRouter(prefix="/entites", tags=["organisation"])
+
+CanRead = Annotated[Principal, Depends(require(Module.ORGANISATION, Action.LIRE))]
+CanCreate = Annotated[Principal, Depends(require(Module.ORGANISATION, Action.CREER))]
+CanEdit = Annotated[Principal, Depends(require(Module.ORGANISATION, Action.MODIFIER))]
+CanDisable = Annotated[Principal, Depends(require(Module.ORGANISATION, Action.SUPPRIMER))]
 
 
 # ---------- schémas ----------
@@ -101,14 +108,32 @@ def _out(entity: Entity) -> EntiteOut:
     )
 
 
-def _get(session: Session, code: str, *, for_update: bool = False) -> Entity:
+def _get(
+    session: Session,
+    code: str,
+    *,
+    for_update: bool = False,
+    principal: Principal | None = None,
+) -> Entity:
+    """Entité par son code ; hors du périmètre de `principal`, elle est « introuvable »."""
     query = select(Entity).where(Entity.code == code.upper())
     if for_update:
         query = query.with_for_update()
     entity = session.scalar(query)
-    if entity is None:
+    if entity is None or (principal is not None and not principal.covers(entity.code)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Entité introuvable : {code}")
     return entity
+
+
+def _scoped(query: Any, principal: Principal, session: Session) -> Any:
+    """Restreint une requête sur les entités au périmètre de la personne."""
+    scope = principal.scope_code
+    if scope is None:
+        return query
+    if principal.user.role.include_children:
+        root = _get(session, scope)
+        return query.where(Entity.path.op("<@")(root.path))
+    return query.where(Entity.code == scope)
 
 
 def _children(session: Session, parent: Entity | None) -> list[Entity]:
@@ -138,7 +163,7 @@ def _next_code(session: Session, parent: Entity | None) -> tuple[EntityType, str
 
 @router.get("", response_model=list[EntiteOut])
 def list_entites(
-    _: CurrentDep,
+    principal: CanRead,
     session: SessionDep,
     sous: Annotated[
         str | None, Query(description="Code : cette entité et tout ce qui est en dessous")
@@ -147,9 +172,9 @@ def list_entites(
         str | None, Query(max_length=120, description="Recherche dans le code ou le nom")
     ] = None,
 ) -> list[EntiteOut]:
-    query = select(Entity).order_by(Entity.path)
+    query = _scoped(select(Entity).order_by(Entity.path), principal, session)
     if sous:
-        root = _get(session, sous)
+        root = _get(session, sous, principal=principal)
         query = query.where(Entity.path.op("<@")(root.path))
     if q:
         pattern = f"%{q.strip()}%"
@@ -158,15 +183,15 @@ def list_entites(
 
 
 @router.get("/{code}", response_model=EntiteDetail)
-def get_entite(code: str, _: CurrentDep, session: SessionDep) -> EntiteDetail:
-    entity = _get(session, code)
-    codes = lineage_codes(entity.code)
+def get_entite(code: str, principal: CanRead, session: SessionDep) -> EntiteDetail:
+    entity = _get(session, code, principal=principal)
+    codes = [c for c in lineage_codes(entity.code) if principal.covers(c)]
     lineage = {e.code: e for e in session.scalars(select(Entity).where(Entity.code.in_(codes)))}
     next_type, next_code = _next_code(session, entity)
     return EntiteDetail(
         **_out(entity).model_dump(),
         lineage=[EntiteRef.model_validate(lineage[c]) for c in codes if c in lineage],
-        children=[_out(c) for c in _children(session, entity)],
+        children=[_out(c) for c in _children(session, entity) if principal.covers(c.code)],
         next_child_type=next_type,
         next_child_code=next_code if entity.is_active else None,
     )
@@ -178,9 +203,15 @@ def create_entity(
     *,
     ip_address: str | None,
     actor_id: str | None = None,
+    principal: Principal | None = None,
 ) -> Entity:
     """Crée une entité avec son code automatique, inscrite au journal d'audit (ORG-01, COD-01)."""
-    parent = _get(session, payload.parent_code, for_update=True) if payload.parent_code else None
+    if payload.parent_code:
+        parent = _get(session, payload.parent_code, for_update=True, principal=principal)
+    elif principal is not None and principal.scope_code is not None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, FORBIDDEN)
+    else:
+        parent = None
     if parent is not None and not parent.is_active:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Impossible d'ajouter sous une entité désactivée."
@@ -228,19 +259,23 @@ def create_entity(
 
 @router.post("", response_model=EntiteOut, status_code=status.HTTP_201_CREATED)
 def create_entite(
-    payload: EntiteCreate, request: Request, principal: AdminDep, session: SessionDep
+    payload: EntiteCreate, request: Request, principal: CanCreate, session: SessionDep
 ) -> EntiteOut:
     entity = create_entity(
-        session, payload, ip_address=client_ip(request), actor_id=principal.user_id
+        session,
+        payload,
+        ip_address=client_ip(request),
+        actor_id=principal.user_id,
+        principal=principal,
     )
     return _out(entity)
 
 
 @router.patch("/{code}", response_model=EntiteOut)
 def update_entite(
-    code: str, payload: EntiteUpdate, request: Request, principal: AdminDep, session: SessionDep
+    code: str, payload: EntiteUpdate, request: Request, principal: CanEdit, session: SessionDep
 ) -> EntiteOut:
-    entity = _get(session, code, for_update=True)
+    entity = _get(session, code, for_update=True, principal=principal)
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         return _out(entity)
@@ -265,9 +300,10 @@ def update_entite(
 
 
 def _set_active(
-    code: str, active: bool, motif: Motif, request: Request, actor_id: str, session: Session
+    code: str, active: bool, motif: Motif, request: Request, principal: Principal, session: Session
 ) -> EntiteOut:
-    entity = _get(session, code, for_update=True)
+    actor_id = principal.user_id
+    entity = _get(session, code, for_update=True, principal=principal)
     if entity.is_active is active:
         return _out(entity)
     before = entity.audit_view()
@@ -292,14 +328,14 @@ def _set_active(
 
 @router.post("/{code}/desactiver", response_model=EntiteOut)
 def deactivate_entite(
-    code: str, motif: Motif, request: Request, principal: AdminDep, session: SessionDep
+    code: str, motif: Motif, request: Request, principal: CanDisable, session: SessionDep
 ) -> EntiteOut:
     """ORG-05 : une entité désactivée reste consultable, on ne peut plus rien y ajouter."""
-    return _set_active(code, False, motif, request, principal.user_id, session)
+    return _set_active(code, False, motif, request, principal, session)
 
 
 @router.post("/{code}/reactiver", response_model=EntiteOut)
 def reactivate_entite(
-    code: str, motif: Motif, request: Request, principal: AdminDep, session: SessionDep
+    code: str, motif: Motif, request: Request, principal: CanEdit, session: SessionDep
 ) -> EntiteOut:
-    return _set_active(code, True, motif, request, principal.user_id, session)
+    return _set_active(code, True, motif, request, principal, session)

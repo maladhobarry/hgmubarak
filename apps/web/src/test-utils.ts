@@ -8,7 +8,12 @@ export const ADMIN: Me = {
   phone: "+221770000001",
   full_name: "Admin Démo",
   first_name: "Admin",
-  role: "admin",
+  role: { code: "admin", name: "Super administrateur", is_admin: true, pin_allowed: false },
+  permissions: Object.fromEntries(
+    ["organisation", "caisses", "credits", "fournisseurs", "pieces", "tableaux", "parametres", "audit", "utilisateurs"].map(
+      (module) => [module, ["lire", "creer", "modifier", "supprimer", "valider", "exporter"]],
+    ),
+  ),
   entity: null,
   must_change_password: false,
   method: "mot_de_passe",
@@ -21,7 +26,8 @@ export const CASHIER: Me = {
   phone: "+221770000002",
   full_name: "Awa Caissière",
   first_name: "Awa",
-  role: "caissier",
+  role: { code: "caissier", name: "Caissier", is_admin: false, pin_allowed: true },
+  permissions: { organisation: ["lire"], caisses: ["lire", "creer"] },
   entity: { code: "SM01-SN-BM01-B01", name: "Branche 1" },
 };
 

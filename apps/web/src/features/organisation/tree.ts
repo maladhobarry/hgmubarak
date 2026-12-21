@@ -16,11 +16,14 @@ export function treeGuides(entities: Entity[]): Map<string, Guide[]> {
   }
   const isLast = (code: string) => lastChild.get(parentOf(code)) === code;
 
+  // Une personne rattachée à une branche ne voit que sa partie de l'arbre : les traits partent
+  // du niveau le plus haut qu'elle voit, pas de la société mère.
+  const base = Math.min(...entities.map((e) => e.code.split("-").length));
   const guides = new Map<string, Guide[]>();
   for (const entity of entities) {
     const segments = entity.code.split("-");
     const columns: Guide[] = [];
-    for (let level = 1; level < segments.length; level += 1) {
+    for (let level = base; level < segments.length; level += 1) {
       const ancestor = segments.slice(0, level + 1).join("-");
       if (level === segments.length - 1) {
         columns.push(isLast(ancestor) ? "elbow" : "tee");

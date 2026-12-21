@@ -27,4 +27,11 @@ describe("treeGuides", () => {
     expect(guides.get("SM01-SN-BM01-B02")).toEqual(["pipe", "blank", "elbow"]);
     expect(guides.get("SM01-GN")).toEqual(["elbow"]);
   });
+
+  it("part du niveau le plus haut visible pour une personne rattachée à une branche", () => {
+    const guides = treeGuides(["SM01-SN-BM01-B01", "SM01-SN-BM01-B01-S01", "SM01-SN-BM01-B01-S02"].map(node));
+    expect(guides.get("SM01-SN-BM01-B01")).toEqual([]);
+    expect(guides.get("SM01-SN-BM01-B01-S01")).toEqual(["tee"]);
+    expect(guides.get("SM01-SN-BM01-B01-S02")).toEqual(["elbow"]);
+  });
 });
