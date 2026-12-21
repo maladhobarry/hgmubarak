@@ -102,6 +102,7 @@ function PinCard({ me }: { me: Me }) {
               />
             </div>
           </div>
+          <p className="ui-hint">{t.account.pinRule}</p>
           <button type="submit" className="ui-btn ui-btn--primary acc-btn" disabled={busy}>
             {busy ? t.common.saving : status?.pin_available ? t.account.pinChange : t.account.pinActivate}
           </button>
@@ -180,14 +181,14 @@ export function AccountPage() {
         </div>
         <div>
           <dt>{t.account.role}</dt>
-          <dd>{me.role.name}</dd>
+          <dd>{me.role?.name ?? t.shell.platformRole}</dd>
         </div>
         <div>
           <dt>{t.account.scope}</dt>
           <dd>{me.entity ? me.entity.name : t.account.wholeOrganisation}</dd>
         </div>
       </dl>
-      {me.role.pin_allowed && <PinCard me={me} />}
+      {me.role?.pin_allowed && <PinCard me={me} />}
       <section className="ui-card ui-card--pad" aria-labelledby="password-title">
         <h2 id="password-title" className="acc-title">
           <Icon name="key" />

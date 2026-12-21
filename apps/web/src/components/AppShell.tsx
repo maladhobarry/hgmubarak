@@ -6,12 +6,13 @@ import { Icon, type IconName } from "./Icon";
 import { Logo } from "./Logo";
 import "./AppShell.css";
 
-export type Page = "organisation" | "account" | "users";
+export type Page = "organisation" | "account" | "users" | "platform";
 
 type NavKey = Page | "settings" | "audit";
 type NavItem = { key: NavKey; icon: IconName; soon?: boolean };
 
 const NAV: NavItem[] = [
+  { key: "platform", icon: "societe_mere" },
   { key: "organisation", icon: "organisation" },
   { key: "users", icon: "users" },
   { key: "account", icon: "account" },
@@ -21,6 +22,9 @@ const NAV: NavItem[] = [
 
 /** Pages visibles selon la grille des droits ; « Mon compte » est toujours là. */
 export function visiblePages(me: NonNullable<ReturnType<typeof useAuth>["me"]>): Page[] {
+  if (me.is_platform) {
+    return ["platform", "account"];
+  }
   const pages: Page[] = [];
   if (can(me, "organisation", "lire")) {
     pages.push("organisation");
@@ -54,6 +58,7 @@ export function AppShell({ page, onNavigate, children }: Props) {
           <p className="shell__name">
             <strong>HG</strong>Mubarak
           </p>
+          {me?.tenant && <span className="shell__tenant">{me.tenant.name}</span>}
         </div>
         {me && (
           <div className="shell__user">
@@ -62,7 +67,7 @@ export function AppShell({ page, onNavigate, children }: Props) {
             </span>
             <p className="shell__hello">
               {t.shell.hello(me.first_name)}
-              <small>{me.role.name}</small>
+              <small>{me.is_platform ? t.shell.platformRole : me.role?.name}</small>
             </p>
             <button type="button" className="shell__logout" aria-label={t.shell.logout} onClick={() => void signOut()}>
               <Icon name="logout" size={20} />
@@ -73,7 +78,7 @@ export function AppShell({ page, onNavigate, children }: Props) {
       </header>
       <div className="shell__body">
         <nav aria-label={t.shell.menu} className="shell__nav">
-          {NAV.filter((item) => item.soon || allowed.includes(item.key as Page)).map((item) =>
+          {NAV.filter((item) => (item.soon && !me?.is_platform) || allowed.includes(item.key as Page)).map((item) =>
             item.soon ? (
               <span key={item.key} className="shell__link shell__link--soon" aria-disabled="true">
                 <Icon name={item.icon} />

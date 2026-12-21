@@ -17,6 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from hgmubarak_api.audit import record_audit
+from hgmubarak_api.db import bypass
 from hgmubarak_api.deps import Principal, SessionDep, client_ip, require, utcnow
 from hgmubarak_api.entites import Motif
 from hgmubarak_api.models.entity import Entity
@@ -84,6 +85,8 @@ class DeviceOut(BaseModel):
 
 
 def _out(user: User) -> UserOut:
+    if user.role is None:  # compte plateforme : jamais visible depuis une organisation
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     return UserOut(
         id=user.id,
         phone=user.phone,
@@ -118,7 +121,8 @@ def _check_assignment(principal: Principal | None, role: Role, entity: Entity | 
     """Refuse un rôle plus puissant que le sien ou un rattachement hors de son périmètre."""
     if principal is None or principal.is_admin:
         return
-    if role.is_admin or not role.grants <= principal.user.role.grants:
+    mine = principal.user.role.grants if principal.user.role else frozenset()
+    if role.is_admin or not role.grants <= mine:
         raise HTTPException(status.HTTP_403_FORBIDDEN, FORBIDDEN_ROLE)
     if entity is None or not principal.covers(entity.code):
         raise HTTPException(status.HTTP_403_FORBIDDEN, OUT_OF_SCOPE)
@@ -135,7 +139,7 @@ def _target(db: Session, principal: Principal, user_id: uuid.UUID) -> User:
     user = db.get(User, user_id, with_for_update=True)
     if user is None or not _visible(principal, user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
-    if user.role.is_admin and not principal.is_admin:
+    if user.role is not None and user.role.is_admin and not principal.is_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, FORBIDDEN_ROLE)
     return user
 
@@ -160,7 +164,9 @@ def create_user(
         phone = normalize_phone(body.phone)
     except RuleError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
-    if db.scalar(select(User.id).where(User.phone == phone)) is not None:
+    with bypass(db):  # un numéro = un compte, toutes organisations confondues
+        taken = db.scalar(select(User.id).where(User.phone == phone)) is not None
+    if taken:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ce numéro a déjà un compte.")
     role = _role(db, body.role)
     entity = _entity(db, body.entity_code)
@@ -259,6 +265,8 @@ def update_user(
         _not_self(principal, user)
     before = user.audit_view()
     role = _role(db, changes["role"]) if changes.get("role") else user.role
+    if role is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     entity = _entity(db, changes["entity_code"]) if "entity_code" in changes else user.entity
     if {"role", "entity_code"} & changes.keys():
         _check_assignment(principal, role, entity)

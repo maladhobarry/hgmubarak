@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from hgmubarak_api.config import Settings
-from hgmubarak_api.db import get_session
+from hgmubarak_api.db import get_session, use_bypass, use_tenant
 from hgmubarak_api.models.user import User, UserSession
 from hgmubarak_api.permissions import Action, Module
 from hgmubarak_api.security import token_digest
@@ -65,10 +65,10 @@ class Principal:
 
     @property
     def is_admin(self) -> bool:
-        return self.user.role.is_admin
+        return self.user.role is not None and self.user.role.is_admin
 
     def can(self, module: Module, action: Action) -> bool:
-        return self.user.role.allows(module, action)
+        return self.user.role is not None and self.user.role.allows(module, action)
 
     @property
     def scope_code(self) -> str | None:
@@ -82,7 +82,8 @@ class Principal:
             return True
         if code == scope:
             return True
-        return self.user.role.include_children and code.startswith(scope + "-")
+        role = self.user.role
+        return role is not None and role.include_children and code.startswith(scope + "-")
 
 
 def load_session(request: Request, db: Session, settings: Settings) -> UserSession:
@@ -90,6 +91,7 @@ def load_session(request: Request, db: Session, settings: Settings) -> UserSessi
     token = request.cookies.get(settings.session_cookie)
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, NOT_LOGGED_IN)
+    use_bypass(db)  # la session se cherche par son jeton, avant de connaître l'organisation
     found = db.scalar(
         select(UserSession).where(
             UserSession.token_hash == token_digest(token), UserSession.revoked_at.is_(None)
@@ -100,12 +102,21 @@ def load_session(request: Request, db: Session, settings: Settings) -> UserSessi
     now = utcnow()
     idle_limit = found.last_seen_at + timedelta(minutes=settings.session_idle_minutes)
     user = found.user
-    if now > found.expires_at or now > idle_limit or not user.is_active or user.locked_at:
+    tenant_off = user.tenant is not None and not user.tenant.is_active
+    if (
+        now > found.expires_at
+        or now > idle_limit
+        or not user.is_active
+        or user.locked_at
+        or tenant_off
+    ):
         found.revoked_at = now
         db.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, EXPIRED)
     found.last_seen_at = now
     db.commit()
+    # Ensuite, la personne ne voit que son organisation (la plateforme : aucune).
+    use_tenant(db, user.tenant_id)
     return found
 
 
@@ -113,13 +124,13 @@ def _any_session(request: Request, db: SessionDep, settings: SettingsDep) -> Pri
     return Principal(load_session(request, db, settings))
 
 
-def _current(principal: Annotated[Principal, Depends(_any_session)]) -> Principal:
+def current_principal(principal: Annotated[Principal, Depends(_any_session)]) -> Principal:
     if principal.session.user.must_change_password:
         raise HTTPException(status.HTTP_403_FORBIDDEN, MUST_CHANGE)
     return principal
 
 
-def _admin(principal: Annotated[Principal, Depends(_current)]) -> Principal:
+def _admin(principal: Annotated[Principal, Depends(current_principal)]) -> Principal:
     if not principal.is_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, FORBIDDEN)
     return principal
@@ -128,7 +139,7 @@ def _admin(principal: Annotated[Principal, Depends(_current)]) -> Principal:
 def require(module: Module, action: Action) -> Callable[[Principal], Principal]:
     """Dépendance : la personne doit avoir le droit `action` sur `module` (grille DRT)."""
 
-    def check(principal: Annotated[Principal, Depends(_current)]) -> Principal:
+    def check(principal: Annotated[Principal, Depends(current_principal)]) -> Principal:
         if not principal.can(module, action):
             raise HTTPException(status.HTTP_403_FORBIDDEN, FORBIDDEN)
         return principal
@@ -139,6 +150,16 @@ def require(module: Module, action: Action) -> Callable[[Principal], Principal]:
 # Connecté, même si le mot de passe provisoire n'a pas encore été changé.
 AnySessionDep = Annotated[Principal, Depends(_any_session)]
 # Connecté avec un mot de passe définitif : la règle par défaut de toutes les routes métier.
-CurrentDep = Annotated[Principal, Depends(_current)]
+CurrentDep = Annotated[Principal, Depends(current_principal)]
 # Super administrateur : seul à modifier les rôles et la grille des droits.
 AdminDep = Annotated[Principal, Depends(_admin)]
+
+
+def _auth_session(db: SessionDep) -> Session:
+    """Routes de connexion : elles cherchent un compte par numéro, jeton ou appareil."""
+    use_bypass(db)
+    return db
+
+
+# À déclarer APRÈS la personne connectée dans les paramètres d'une route.
+AuthDb = Annotated[Session, Depends(_auth_session)]

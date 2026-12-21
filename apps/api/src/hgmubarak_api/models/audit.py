@@ -26,6 +26,8 @@ class AuditLog(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     actor_id: Mapped[str | None] = mapped_column(String(64))
+    # Organisation concernée (ADR 0009) ; vide pour une action de la plateforme.
+    tenant_id: Mapped[str | None] = mapped_column(String(36), index=True)
     action: Mapped[str] = mapped_column(String(64), nullable=False)
     entity_code: Mapped[str | None] = mapped_column(String(255))
     object_type: Mapped[str] = mapped_column(String(64), nullable=False)

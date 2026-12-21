@@ -8,6 +8,8 @@ export const ADMIN: Me = {
   phone: "+221770000001",
   full_name: "Admin Démo",
   first_name: "Admin",
+  is_platform: false,
+  tenant: { code: "principale", name: "Organisation principale" },
   role: { code: "admin", name: "Super administrateur", is_admin: true, pin_allowed: false },
   permissions: Object.fromEntries(
     ["organisation", "caisses", "credits", "fournisseurs", "pieces", "tableaux", "parametres", "audit", "utilisateurs"].map(
@@ -29,6 +31,18 @@ export const CASHIER: Me = {
   role: { code: "caissier", name: "Caissier", is_admin: false, pin_allowed: true },
   permissions: { organisation: ["lire"], caisses: ["lire", "creer"] },
   entity: { code: "SM01-SN-BM01-B01", name: "Branche 1" },
+};
+
+export const PLATFORM: Me = {
+  ...ADMIN,
+  id: "u-0",
+  phone: "+221770000000",
+  full_name: "Plateforme Démo",
+  first_name: "Plateforme",
+  is_platform: true,
+  tenant: null,
+  role: null,
+  permissions: {},
 };
 
 export const json = (body: unknown, status = 200) =>

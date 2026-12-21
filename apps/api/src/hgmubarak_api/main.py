@@ -9,7 +9,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from hgmubarak_api import __version__, auth, droits, entites, utilisateurs
+from hgmubarak_api import __version__, auth, droits, entites, tenants, utilisateurs
 from hgmubarak_api.config import Settings, get_settings
 from hgmubarak_api.logging import configure_logging, get_logger
 
@@ -82,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(utilisateurs.router)
     app.include_router(droits.router)
+    app.include_router(tenants.router)
     app.include_router(entites.router)
 
     @app.get("/health", tags=["supervision"])

@@ -22,7 +22,10 @@ export type Me = {
   phone: string;
   full_name: string;
   first_name: string;
-  role: RoleSummary;
+  /** Compte plateforme : crée les organisations clientes, ne voit pas leurs données. */
+  is_platform: boolean;
+  tenant: { code: string; name: string } | null;
+  role: RoleSummary | null;
   permissions: Permissions;
   entity: { code: string; name: string } | null;
   must_change_password: boolean;

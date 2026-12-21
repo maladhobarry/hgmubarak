@@ -20,6 +20,7 @@ export type IconName =
   | "phone"
   | "key"
   | "history"
+  | "chevron"
   | "societe_mere"
   | "pays"
   | "boutique_mere"
@@ -43,6 +44,7 @@ const PATHS: Record<IconName, string[]> = {
   lock: ["M5 10h14v11H5z", "M8 10V7a4 4 0 0 1 8 0v3", "M12 14.5v2.5"],
   phone: ["M7 3h10v18H7z", "M11 17.5h2"],
   key: ["M8 15a4 4 0 1 0 0-8 4 4 0 0 0 0 8z", "M12 11h9", "M18 11v3", "M15 11v2"],
+  chevron: ["m7 10 5 5 5-5"],
   history: ["M3.5 12a8.5 8.5 0 1 0 2.5-6", "M3 4v4h4", "M12 8v4l3 2"],
   societe_mere: ["M4 21V7l8-4 8 4v14", "M9 21v-5h6v5", "M8 10h.01", "M12 10h.01", "M16 10h.01", "M2.5 21h19"],
   pays: ["M5 21V4", "M5 4h12l-2.5 4L17 12H5"],

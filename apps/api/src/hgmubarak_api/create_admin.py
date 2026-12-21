@@ -1,21 +1,22 @@
-"""Crée le premier administrateur : `make admin` (aussi en production, sur le serveur).
+"""Crée un compte plateforme : `make plateforme` (aussi en production, sur le serveur).
 
-Le mot de passe est saisi sans s'afficher et n'apparaît dans aucun journal.
+Le compte plateforme crée les organisations clientes et leur premier administrateur ;
+il ne voit aucune de leurs données. Le mot de passe est saisi sans s'afficher.
 """
 
 import getpass
 
-from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from hgmubarak_api.db import get_engine
-from hgmubarak_api.models.user import UserRole
-from hgmubarak_api.security import RuleError, check_password, normalize_phone
-from hgmubarak_api.utilisateurs import UserCreate, create_user
+from hgmubarak_api.audit import record_audit
+from hgmubarak_api.db import get_engine, use_bypass
+from hgmubarak_api.models.user import User
+from hgmubarak_api.security import RuleError, check_password, hash_secret, normalize_phone
 
 
 def main() -> None:  # pragma: no cover  (saisie interactive)
-    print("Création d'un administrateur HGMubarak")
+    print("Création d'un compte plateforme HGMubarak")
     try:
         phone = normalize_phone(input("Numéro de téléphone : "))
         full_name = input("Nom complet : ").strip()
@@ -25,19 +26,28 @@ def main() -> None:  # pragma: no cover  (saisie interactive)
             raise RuleError("Les deux mots de passe sont différents.")
     except RuleError as exc:
         raise SystemExit(f"Refusé : {exc}") from exc
-    with Session(get_engine()) as session:
-        try:
-            user = create_user(
-                session,
-                UserCreate(phone=phone, full_name=full_name, role=UserRole.ADMIN),
-                password=password,
-                must_change=False,
-                actor_id=None,
-                ip_address=None,
-            )
-        except HTTPException as exc:
-            raise SystemExit(f"Refusé : {exc.detail}") from exc
-    print(f"Administrateur créé : {user.full_name} ({user.phone})")
+    with Session(get_engine(), expire_on_commit=False) as session:
+        use_bypass(session)
+        if session.scalar(select(User.id).where(User.phone == phone)) is not None:
+            raise SystemExit("Refusé : ce numéro a déjà un compte.")
+        user = User(
+            phone=phone,
+            full_name=full_name,
+            is_platform=True,
+            password_hash=hash_secret(password),
+            must_change_password=False,
+        )
+        session.add(user)
+        session.flush()
+        record_audit(
+            session,
+            action="plateforme.creer_compte",
+            object_type="utilisateur",
+            object_id=str(user.id),
+            after=user.audit_view(),
+        )
+        session.commit()
+    print(f"Compte plateforme créé : {full_name} ({phone})")
 
 
 if __name__ == "__main__":

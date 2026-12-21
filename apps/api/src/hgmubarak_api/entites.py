@@ -130,7 +130,7 @@ def _scoped(query: Any, principal: Principal, session: Session) -> Any:
     scope = principal.scope_code
     if scope is None:
         return query
-    if principal.user.role.include_children:
+    if principal.user.role is not None and principal.user.role.include_children:
         root = _get(session, scope)
         return query.where(Entity.path.op("<@")(root.path))
     return query.where(Entity.code == scope)

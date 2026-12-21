@@ -62,7 +62,7 @@ describe("Organisation", () => {
       },
     });
     render(<App />);
-    await userEvent.click(await screen.findByRole("button", { name: /Boutique mère Dakar/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Boutique mère Dakar/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Ajouter une branche" }));
     expect(screen.getAllByText("SM01-SN-BM01-B02").length).toBeGreaterThan(0);
     await userEvent.type(screen.getByLabelText("Nom"), "Branche Liberté");
@@ -110,5 +110,37 @@ describe("Organisation", () => {
     expect(await screen.findByText(/Consultation seule/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ajouter un pays" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Modifier" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Arbre repliable", () => {
+  it("replie une entité et indique combien sont masquées", async () => {
+    mockApi({
+      "GET /entites": () => [ROOT, SHOP, B1],
+      "GET /entites/SM01": () => detailOf(ROOT, { next_child_type: "pays", next_child_code: null }),
+    });
+    render(<App />);
+    const tree = await screen.findByRole("region", { name: "Arbre des entités" });
+    await userEvent.click(within(tree).getByRole("button", { name: "Replier Boutique mère Dakar" }));
+    expect(within(tree).queryByText("SM01-SN-BM01-B01")).not.toBeInTheDocument();
+    expect(within(tree).getByText(/1 masquée/)).toBeInTheDocument();
+    await userEvent.click(within(tree).getByRole("button", { name: "tout" }));
+    expect(within(tree).getByText("SM01-SN-BM01-B01")).toBeInTheDocument();
+  });
+
+  it("propose une nouvelle société mère à un administrateur de toute l'organisation", async () => {
+    const fetchMock = mockApi({
+      "GET /entites": () => [ROOT],
+      "GET /entites/SM01": () => detailOf(ROOT, { next_child_type: "pays", next_child_code: null }),
+      "POST /entites": () => new Response(JSON.stringify({ ...ROOT, code: "SM02", name: "Groupe 2" }), { status: 201 }),
+      "GET /entites/SM02": () => detailOf({ ...ROOT, code: "SM02", name: "Groupe 2" }),
+    });
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Nouvelle société mère" }));
+    await userEvent.type(screen.getByLabelText("Nom"), "Groupe 2");
+    await userEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    expect(await screen.findByText("C'est fait : « Groupe 2 » a le code SM02.")).toBeInTheDocument();
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ parent_code: null, type: "societe_mere" });
   });
 });

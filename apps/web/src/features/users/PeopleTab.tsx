@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { EntityPicker } from "../../components/EntityPicker";
 import { Icon } from "../../components/Icon";
 import { Message } from "../../components/ui";
 import { useT } from "../../i18n";
@@ -20,6 +21,7 @@ function UserForm({
   roles,
   entities,
   withPhone,
+  allowAll,
   busy,
   onSubmit,
   onCancel,
@@ -29,6 +31,7 @@ function UserForm({
   roles: RoleRow[];
   entities: Entity[];
   withPhone: boolean;
+  allowAll: boolean;
   busy: boolean;
   onSubmit: (values: FormValues) => void;
   onCancel: () => void;
@@ -69,18 +72,13 @@ function UserForm({
           ))}
         </select>
       </label>
-      <label className="ui-field">
-        {t.users.entity}
-        <select className="ui-input" value={values.entity_code} onChange={set("entity_code")}>
-          <option value="">{t.users.wholeOrganisation}</option>
-          {entities.map((entity) => (
-            <option key={entity.code} value={entity.code}>
-              {"\u2003".repeat(entity.depth)}
-              {entity.name} · {entity.code}
-            </option>
-          ))}
-        </select>
-      </label>
+      <EntityPicker
+        label={t.users.entity}
+        entities={entities}
+        value={values.entity_code}
+        allowAll={allowAll}
+        onChange={(code) => setValues((current) => ({ ...current, entity_code: code }))}
+      />
       <div className="ui-actions">
         <button type="submit" className="ui-btn ui-btn--primary" disabled={busy}>
           {busy ? t.common.saving : t.common.save}
@@ -194,7 +192,7 @@ export function PeopleTab({ me }: { me: Me }) {
 
   // On ne propose que les rôles qu'on peut attribuer (le serveur vérifie de toute façon).
   const assignable = useMemo(() => {
-    if (me.role.is_admin) {
+    if (me.role?.is_admin) {
       return roles;
     }
     const mine = me.permissions;
@@ -325,6 +323,7 @@ export function PeopleTab({ me }: { me: Me }) {
                 roles={assignable}
                 entities={entities}
                 withPhone
+                allowAll={me.entity === null}
                 busy={busy}
                 onCancel={() => setPanel("view")}
                 onSubmit={(values) =>
@@ -424,6 +423,7 @@ export function PeopleTab({ me }: { me: Me }) {
                   roles={isSelf ? roles.filter((r) => r.code === current.role.code) : assignable}
                   entities={entities}
                   withPhone={false}
+                  allowAll={me.entity === null}
                   busy={busy}
                   onCancel={() => setPanel("view")}
                   onSubmit={(values) =>

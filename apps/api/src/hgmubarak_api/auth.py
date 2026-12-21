@@ -18,8 +18,8 @@ from hgmubarak_api.audit import record_audit
 from hgmubarak_api.config import Settings
 from hgmubarak_api.deps import (
     AnySessionDep,
+    AuthDb,
     CurrentDep,
-    SessionDep,
     SettingsDep,
     client_ip,
     user_agent,
@@ -99,7 +99,10 @@ class Me(BaseModel):
     phone: str
     full_name: str
     first_name: str
-    role: RoleOut
+    # Compte plateforme : crée les organisations clientes, ne voit pas leurs données.
+    is_platform: bool
+    tenant: EntityRefOut | None
+    role: RoleOut | None
     # Droits effectifs : {"organisation": ["lire", "creer"], …} (grille DRT)
     permissions: dict[str, list[str]]
     entity: EntityRefOut | None
@@ -132,13 +135,17 @@ def _me(session: UserSession, settings: Settings) -> Me:
         phone=user.phone,
         full_name=user.full_name,
         first_name=user.first_name,
+        is_platform=user.is_platform,
+        tenant=EntityRefOut(code=user.tenant.code, name=user.tenant.name) if user.tenant else None,
         role=RoleOut(
             code=user.role.code,
             name=user.role.name,
             is_admin=user.role.is_admin,
             pin_allowed=user.role.pin_allowed,
-        ),
-        permissions=permission_map(user.role.grants),
+        )
+        if user.role
+        else None,
+        permissions=permission_map(user.role.grants) if user.role else {},
         entity=EntityRefOut(code=user.entity.code, name=user.entity.name) if user.entity else None,
         must_change_password=user.must_change_password,
         method=session.method,
@@ -242,7 +249,7 @@ def login(
     body: Credentials,
     request: Request,
     response: Response,
-    db: SessionDep,
+    db: AuthDb,
     settings: SettingsDep,
 ) -> Me:
     try:
@@ -288,7 +295,7 @@ def login(
             raise HTTPException(status.HTTP_423_LOCKED, ACCOUNT_LOCKED)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, WRONG_CREDENTIALS)
 
-    if not user.is_active:
+    if not user.is_active or (user.tenant is not None and not user.tenant.is_active):
         _event(
             db, request, method=LoginMethod.PASSWORD, success=False, user=user, reason="desactive"
         )
@@ -307,7 +314,7 @@ def login_with_pin(
     body: PinLogin,
     request: Request,
     response: Response,
-    db: SessionDep,
+    db: AuthDb,
     settings: SettingsDep,
 ) -> Me:
     device = _device_from_cookie(db, request.cookies.get(settings.device_cookie))
@@ -318,7 +325,8 @@ def login_with_pin(
         raise HTTPException(status.HTTP_423_LOCKED, PIN_LOCKED)
     if user.locked_at is not None:
         raise HTTPException(status.HTTP_423_LOCKED, ACCOUNT_LOCKED)
-    if not user.is_active or not user.role.pin_allowed:
+    tenant_off = user.tenant is not None and not user.tenant.is_active
+    if not user.is_active or tenant_off or user.role is None or not user.role.pin_allowed:
         raise HTTPException(status.HTTP_403_FORBIDDEN, ACCOUNT_DISABLED)
 
     if not verify_secret(device.pin_hash, body.pin):
@@ -351,7 +359,7 @@ def login_with_pin(
 
 
 @router.get("/appareil", response_model=DeviceStatus)
-def device_status(request: Request, db: SessionDep, settings: SettingsDep) -> DeviceStatus:
+def device_status(request: Request, db: AuthDb, settings: SettingsDep) -> DeviceStatus:
     """Indique à l'écran de connexion s'il peut proposer le code PIN sur cet appareil."""
     device = _device_from_cookie(db, request.cookies.get(settings.device_cookie))
     db.rollback()  # lecture seule : libère le verrou pris sur l'appareil
@@ -368,12 +376,12 @@ def set_device_pin(
     request: Request,
     response: Response,
     principal: CurrentDep,
-    db: SessionDep,
+    db: AuthDb,
     settings: SettingsDep,
 ) -> None:
     """Autorise cet appareil et y active (ou change) le code PIN du caissier connecté."""
     user = principal.session.user
-    if not user.role.pin_allowed:
+    if user.role is None or not user.role.pin_allowed:
         raise HTTPException(status.HTTP_403_FORBIDDEN, PIN_CASHIERS_ONLY)
     if principal.session.method is not LoginMethod.PASSWORD:
         raise HTTPException(status.HTTP_403_FORBIDDEN, PIN_NEEDS_LOGIN)
@@ -422,7 +430,7 @@ def whoami(principal: AnySessionDep, settings: SettingsDep) -> Me:
 
 
 @router.post("/deconnexion", status_code=status.HTTP_204_NO_CONTENT)
-def logout(request: Request, response: Response, db: SessionDep, settings: SettingsDep) -> None:
+def logout(request: Request, response: Response, db: AuthDb, settings: SettingsDep) -> None:
     token = request.cookies.get(settings.session_cookie)
     if token:
         db.execute(
@@ -445,7 +453,7 @@ def change_password(
     body: PasswordChange,
     request: Request,
     principal: AnySessionDep,
-    db: SessionDep,
+    db: AuthDb,
     settings: SettingsDep,
 ) -> Me:
     """Change le mot de passe ; ferme les autres sessions de la personne."""
@@ -478,7 +486,7 @@ def change_password(
 
 
 @router.get("/historique", response_model=list[LoginEventOut])
-def my_history(principal: CurrentDep, db: SessionDep) -> list[LoginEventOut]:
+def my_history(principal: CurrentDep, db: AuthDb) -> list[LoginEventOut]:
     """Les 20 dernières tentatives de connexion sur mon compte."""
     events = db.scalars(
         select(LoginEvent)

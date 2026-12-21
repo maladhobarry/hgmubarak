@@ -158,7 +158,7 @@ describe("Mon compte", () => {
     render(<App />);
     await userEvent.click(await screen.findByRole("button", { name: "Mon compte" }));
     expect(await screen.findByText("Réussie")).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText("Nouveau code PIN (4 chiffres)"), "47a19");
+    await userEvent.type(screen.getByLabelText("Nouveau code PIN"), "47a19");
     await userEvent.type(screen.getByLabelText("Retapez le code PIN"), "4719");
     await userEvent.click(screen.getByRole("button", { name: "Activer le code PIN" }));
     expect(await screen.findByText(/Code PIN enregistré/)).toBeInTheDocument();

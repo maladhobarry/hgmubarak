@@ -4,13 +4,14 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text, func
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import UserDefinedType
 
 from hgmubarak_api.codification import EntityType
 from hgmubarak_api.db import Base
+from hgmubarak_api.models.tenant import tenant_column
 
 
 class Ltree(UserDefinedType[str]):
@@ -32,11 +33,16 @@ ENTITY_TYPE = Enum(
 
 class Entity(Base):
     __tablename__ = "entity"
-    __table_args__ = (Index("ix_entity_path_gist", "path", postgresql_using="gist"),)
+    __table_args__ = (
+        Index("ix_entity_path_gist", "path", postgresql_using="gist"),
+        UniqueConstraint("tenant_id", "code", name="uq_entity_tenant_code"),
+        UniqueConstraint("tenant_id", "path", name="uq_entity_tenant_path"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    code: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
-    path: Mapped[str] = mapped_column(Ltree(), unique=True, nullable=False)
+    tenant_id: Mapped[uuid.UUID] = tenant_column()
+    code: Mapped[str] = mapped_column(String(255), nullable=False)
+    path: Mapped[str] = mapped_column(Ltree(), nullable=False)
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("entity.id", ondelete="RESTRICT"), index=True
     )

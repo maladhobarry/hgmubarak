@@ -6,6 +6,7 @@ import { FirstPasswordPage } from "./features/auth/ChangePasswordForm";
 import { LoginPage } from "./features/auth/LoginPage";
 import type { Me } from "./features/auth/types";
 import { OrganisationPage } from "./features/organisation/OrganisationPage";
+import { PlatformPage } from "./features/platform/PlatformPage";
 import { UsersPage } from "./features/users/UsersPage";
 import { I18nProvider, useT } from "./i18n";
 import { can } from "./lib/rights";
@@ -21,10 +22,12 @@ function Workspace({ me }: { me: Me }) {
             create: can(me, "organisation", "creer"),
             edit: can(me, "organisation", "modifier"),
             disable: can(me, "organisation", "supprimer"),
+            root: me.entity === null,
           }}
         />
       )}
       {page === "users" && <UsersPage me={me} />}
+      {page === "platform" && <PlatformPage />}
       {page === "account" && <AccountPage />}
     </AppShell>
   );

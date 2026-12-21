@@ -9,8 +9,10 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from hgmubarak_api.audit import audit_payload
+from hgmubarak_api.db import use_tenant
 from hgmubarak_api.models.audit import AuditLog, verify_chain
-from hgmubarak_api.seed import seed
+from hgmubarak_api.models.tenant import Tenant
+from hgmubarak_api.seed import demo_tenant_id, seed
 
 pytestmark = pytest.mark.db
 
@@ -146,13 +148,16 @@ def test_database_forbids_code_change_and_delete(tree: dict[str, str], db_sessio
 
 
 def test_every_action_extends_a_valid_audit_chain(
-    api: TestClient, tree: dict[str, str], db_session: Session
+    api: TestClient, tree: dict[str, str], db_session: Session, tenant: Tenant
 ) -> None:
     api.patch(f"/entites/{tree['b1']}", json={"manager_name": "Awa"})
     rows = list(
         db_session.scalars(
             select(AuditLog)
-            .where(AuditLog.entity_code.like(f"{tree['root']}%"))
+            .where(
+                AuditLog.entity_code.like(f"{tree['root']}%"),
+                AuditLog.tenant_id == str(tenant.id),
+            )
             .order_by(AuditLog.id)
         )
     )
@@ -164,4 +169,5 @@ def test_every_action_extends_a_valid_audit_chain(
 def test_seed_is_idempotent(db_session: Session) -> None:
     seed(db_session)
     assert seed(db_session) == []
+    use_tenant(db_session, demo_tenant_id(db_session))
     assert db_session.scalar(text("SELECT count(*) FROM entity WHERE code LIKE 'SM01%'")) >= 7

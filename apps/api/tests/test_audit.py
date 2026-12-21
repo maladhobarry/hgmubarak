@@ -56,8 +56,14 @@ def test_database_refuses_update_delete_truncate(db_session: Session) -> None:
         "DELETE FROM audit_log WHERE id = :id",
         "TRUNCATE audit_log",
     ):
+        # Rôle applicatif : aucun droit de modifier ou d'effacer le journal.
+        with pytest.raises(DBAPIError, match="permission denied"), db_session.begin_nested():
+            db_session.execute(text(statement), {"id": row.id})
+        # Même le propriétaire des tables est arrêté par le déclencheur.
+        db_session.execute(text("SET LOCAL ROLE NONE"))
         with pytest.raises(DBAPIError, match="ajout seul"), db_session.begin_nested():
             db_session.execute(text(statement), {"id": row.id})
+        db_session.execute(text("SET LOCAL ROLE hgm_app"))
 
 
 @pytest.mark.db

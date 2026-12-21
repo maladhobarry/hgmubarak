@@ -8,7 +8,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from hgmubarak_api.models.audit import AuditLog
-from hgmubarak_api.models.role import Role
 from hgmubarak_api.models.user import UserRole
 from tests.conftest import MakeClient, MakeUser, login
 
@@ -40,8 +39,10 @@ def org(api: TestClient) -> dict[str, str]:
     return {"root": root, "sn": sn, "bm": bm, "bm_gn": bm_gn, "b1": b1, "b2": b2, "s1": s1}
 
 
-def role_id(db: Session, code: str) -> str:
-    return str(db.scalar(select(Role.id).where(Role.code == code)))
+def role_id(api: TestClient, code: str) -> str:
+    """Identifiant d'un rôle de l'organisation de l'administrateur connecté."""
+    role_id: str = next(r["id"] for r in api.get("/roles").json() if r["code"] == code)
+    return role_id
 
 
 def actions(db: Session) -> list[str]:
@@ -170,16 +171,16 @@ def test_only_super_admin_edits_roles(
     make_user(RESPONSABLE, UserRole.RESPONSABLE, entity_code=org["bm"])
     resp = login(client_factory(), RESPONSABLE)
     assert resp.get("/roles").status_code == 200
-    gerant_id = role_id(db_session, "gerant")
+    gerant_id = role_id(api, "gerant")
     assert resp.patch(f"/roles/{gerant_id}", json={"name": "Chef"}).status_code == 403
-    admin_id = role_id(db_session, "admin")
+    admin_id = role_id(api, "admin")
     locked = api.patch(f"/roles/{admin_id}", json={"permissions": []})
     assert locked.status_code == 403
     assert "tous les droits" in locked.json()["detail"]
 
 
 def test_read_only_role_refuses_write_actions(api: TestClient, db_session: Session) -> None:
-    auditor_id = role_id(db_session, "auditeur")
+    auditor_id = role_id(api, "auditeur")
     refused = api.patch(
         f"/roles/{auditor_id}", json={"permissions": [{"module": "caisses", "action": "creer"}]}
     )

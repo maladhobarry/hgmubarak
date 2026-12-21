@@ -21,7 +21,7 @@ function toSet(permissions: Permissions): Set<string> {
 /** Grille des droits d'un rôle, selon la maquette validée du lot 0. */
 export function RolesTab({ me }: { me: Me }) {
   const t = useT();
-  const editable = me.role.is_admin;
+  const editable = me.role?.is_admin ?? false;
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [roles, setRoles] = useState<RoleRow[]>([]);
   const [selected, setSelected] = useState<string | null>(null);

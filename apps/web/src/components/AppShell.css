@@ -31,6 +31,21 @@
   letter-spacing: -0.01em;
 }
 
+/* Nom de l'organisation cliente : on sait toujours dans quelle organisation on travaille. */
+.shell__tenant {
+  margin-left: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  border: 1px solid rgb(255 255 255 / 0.25);
+  font-size: var(--hgm-text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
 .shell__user {
   display: flex;
   align-items: center;
@@ -176,6 +191,11 @@ button.shell__link--current:hover {
   .shell__name,
   .shell__logout span {
     display: none;
+  }
+
+  .shell__tenant {
+    max-width: 120px;
+    margin-left: 0;
   }
 
   .shell__logout {

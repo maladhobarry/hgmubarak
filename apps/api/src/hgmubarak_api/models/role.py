@@ -4,20 +4,26 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from hgmubarak_api.db import Base
+from hgmubarak_api.models.tenant import tenant_column
 from hgmubarak_api.permissions import ALL_GRANTS, Action, Grant, Module
 
 
 class Role(Base):
     __tablename__ = "role"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "code", name="uq_role_tenant_code"),
+        UniqueConstraint("tenant_id", "name", name="uq_role_tenant_name"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    code: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
-    name: Mapped[str] = mapped_column(String(80), unique=True, nullable=False)
+    tenant_id: Mapped[uuid.UUID] = tenant_column()
+    code: Mapped[str] = mapped_column(String(40), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
     # Rôle fourni avec l'application : ne se supprime pas, son code ne change pas.
     is_system: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
     # Super administrateur : tous les droits, grille non modifiable.
@@ -65,5 +71,6 @@ class RolePermission(Base):
     role_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("role.id", ondelete="CASCADE"), primary_key=True
     )
+    tenant_id: Mapped[uuid.UUID] = tenant_column()
     module: Mapped[str] = mapped_column(String(40), primary_key=True)
     action: Mapped[str] = mapped_column(String(20), primary_key=True)

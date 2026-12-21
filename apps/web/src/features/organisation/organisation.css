@@ -79,7 +79,7 @@
 }
 
 /* Une colonne de 36 px par niveau : │ continue, ├ embranchement, └ dernier enfant.
-   Le trait tombe à l'aplomb du centre de l'icône du parent (10 px de marge + 18 px). */
+   Le trait tombe à l'aplomb du bouton replier/déplier du parent (28 px, centre à 14 px). */
 .org-guide {
   flex: 0 0 36px;
   position: relative;
@@ -89,7 +89,7 @@
 .org-guide::after {
   content: "";
   position: absolute;
-  left: 27px;
+  left: 13px;
   border-color: #d3cbbd;
   border-style: solid;
   border-width: 0;
@@ -111,7 +111,7 @@
 .org-guide--tee::after,
 .org-guide--elbow::after {
   top: 50%;
-  width: 9px;
+  width: 23px;
   border-top-width: 2px;
 }
 
@@ -321,7 +321,12 @@
 
   .org-guide::before,
   .org-guide::after {
-    left: 19px;
+    left: 13px;
+  }
+
+  .org-guide--tee::after,
+  .org-guide--elbow::after {
+    width: 15px;
   }
 
   .org-node {
@@ -341,4 +346,87 @@
   .org-detail__head {
     flex-wrap: wrap;
   }
+}
+
+/* ---------- outils : recherche, nouvelle société mère, niveaux ---------- */
+.org-tools {
+  flex: 1 1 520px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.org-root-form {
+  max-width: 40rem;
+}
+
+.org-levels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 12px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--hgm-bordure);
+}
+
+.org-level {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--hgm-bordure);
+  border-radius: 999px;
+  background: var(--hgm-blanc);
+  color: var(--hgm-indigo);
+  font: inherit;
+  font-size: var(--hgm-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.org-level:hover {
+  border-color: var(--hgm-indigo);
+  background: var(--hgm-indigo-voile);
+}
+
+/* Bouton replier / déplier, avant l'icône de l'entité. */
+.org-fold {
+  flex: 0 0 28px;
+  align-self: center;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hgm-neutre);
+  cursor: pointer;
+  transition:
+    transform 160ms var(--hgm-ease),
+    background-color 140ms var(--hgm-ease);
+}
+
+.org-fold:hover {
+  background: var(--hgm-sable);
+  color: var(--hgm-indigo);
+}
+
+.org-fold--closed svg {
+  transform: rotate(-90deg);
+}
+
+.org-fold svg {
+  transition: transform 160ms var(--hgm-ease);
+}
+
+.org-fold--leaf {
+  cursor: default;
+}
+
+.org-hidden {
+  font-family: var(--hgm-font-text);
+  color: var(--hgm-alerte);
+  font-weight: 600;
 }

@@ -5,13 +5,24 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, Index, Integer, String, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    func,
+)
 from sqlalchemy.dialects.postgresql import INET, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from hgmubarak_api.db import Base
 from hgmubarak_api.models.entity import Entity
 from hgmubarak_api.models.role import Role
+from hgmubarak_api.models.tenant import Tenant, tenant_column
 
 
 class UserRole(StrEnum):
@@ -43,11 +54,21 @@ def _now_column() -> Mapped[datetime]:
 
 class User(Base):
     __tablename__ = "app_user"
+    __table_args__ = (
+        # Compte plateforme : hors de toute organisation, sans rôle. Sinon, les deux sont requis.
+        CheckConstraint(
+            "(is_platform AND tenant_id IS NULL AND role_id IS NULL)"
+            " OR (NOT is_platform AND tenant_id IS NOT NULL AND role_id IS NOT NULL)",
+            name="platform_or_tenant",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID | None] = tenant_column(nullable=True)
+    is_platform: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
     phone: Mapped[str] = mapped_column(String(16), unique=True, nullable=False)
     full_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    role_id: Mapped[uuid.UUID] = mapped_column(
+    role_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("role.id", ondelete="RESTRICT"), index=True
     )
     # Périmètre : l'entité et tout ce qui est en dessous ; vide = toute l'organisation.
@@ -70,7 +91,8 @@ class User(Base):
     )
 
     entity: Mapped[Entity | None] = relationship(lazy="selectin")
-    role: Mapped[Role] = relationship(lazy="selectin")
+    role: Mapped[Role | None] = relationship(lazy="selectin")
+    tenant: Mapped[Tenant | None] = relationship(lazy="selectin")
 
     @property
     def first_name(self) -> str:
@@ -81,7 +103,7 @@ class User(Base):
         return {
             "phone": self.phone,
             "full_name": self.full_name,
-            "role": self.role.code,
+            "role": self.role.code if self.role else None,
             "entity_code": self.entity.code if self.entity else None,
             "is_active": self.is_active,
             "locked": self.locked_at is not None,
@@ -95,6 +117,7 @@ class TrustedDevice(Base):
     __tablename__ = "trusted_device"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID | None] = tenant_column(nullable=True)
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="RESTRICT"), index=True
     )
@@ -116,6 +139,7 @@ class UserSession(Base):
     __tablename__ = "user_session"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID | None] = tenant_column(nullable=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="RESTRICT"), index=True

@@ -47,8 +47,10 @@
   gap: 16px;
 }
 
+/* Les deux champs restent alignés même si un libellé passe sur deux lignes. */
 .acc-pin-row .ui-field {
   flex: 1 1 12rem;
+  justify-content: flex-end;
 }
 
 .acc-pin {

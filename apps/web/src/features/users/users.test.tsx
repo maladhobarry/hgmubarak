@@ -50,8 +50,25 @@ const AWA: UserRow = {
   last_login_at: null,
 };
 
+const ENTITY = (code: string, name: string, depth: number) => ({
+  code,
+  name,
+  type: "branche" as const,
+  parent_code: null,
+  depth,
+  is_active: true,
+  address: null,
+  phone: null,
+  manager_name: null,
+  created_at: "2026-12-20T00:00:00Z",
+});
+
 const BASE = {
-  "GET /entites": () => [],
+  "GET /entites": () => [
+    ENTITY("SM01", "Société mère", 0),
+    ENTITY("SM01-SN-BM01-B01", "Branche Liberté", 3),
+    ENTITY("SM01-SN-BM01-B02", "Branche Médina", 3),
+  ],
   "GET /utilisateurs": () => [AWA],
   "GET /roles": () => ROLES,
   "GET /roles/catalogue": () => CATALOGUE,
@@ -92,6 +109,15 @@ describe("Utilisateurs et droits", () => {
     });
     await userEvent.click(screen.getByRole("button", { name: "C'est noté" }));
     expect(screen.queryByText("abcd-efgh-jkmn")).not.toBeInTheDocument();
+  });
+
+  it("retrouve une branche en tapant son nom et la choisit d'office si elle est seule", async () => {
+    mockApi(BASE);
+    await openUsers();
+    await userEvent.click(await screen.findByRole("button", { name: "Ajouter une personne" }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "Tapez un nom ou un code" }), "médina");
+    expect(screen.getByText("1 entité trouvée")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Rattachée à" })).toHaveValue("SM01-SN-BM01-B02");
   });
 
   it("débloque un compte avec un motif", async () => {

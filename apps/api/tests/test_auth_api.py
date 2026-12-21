@@ -175,9 +175,12 @@ def test_history_lists_my_attempts(anon: TestClient, make_user: MakeUser) -> Non
 
 
 def test_login_history_is_append_only(api: TestClient, db_session: Session) -> None:
-    with pytest.raises(DBAPIError, match="ajout seul"):
+    with pytest.raises(DBAPIError, match="permission denied"), db_session.begin_nested():
         db_session.execute(text("UPDATE login_event SET success = false"))
-    db_session.rollback()
+    db_session.execute(text("SET LOCAL ROLE NONE"))
+    with pytest.raises(DBAPIError, match="ajout seul"), db_session.begin_nested():
+        db_session.execute(text("UPDATE login_event SET success = false"))
+    db_session.execute(text("SET LOCAL ROLE hgm_app"))
 
 
 # ---------- mot de passe provisoire ----------

@@ -3,6 +3,8 @@
 Les tests « db » utilisent la vraie base PostgreSQL (HGM_DATABASE_URL, migrations appliquées).
 Chaque test tourne dans une transaction annulée à la fin : la base de développement n'est pas
 modifiée, et le journal d'audit (qui refuse toute suppression) ne garde aucune trace des tests.
+Chaque test a sa propre organisation, neuve : les données de démonstration ne le gênent pas.
+Les connexions prennent le rôle applicatif `hgm_app` : l'isolation RLS est donc testée pour de vrai.
 """
 
 import os
@@ -14,9 +16,11 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session
 
 from hgmubarak_api.config import Environment, Settings
-from hgmubarak_api.db import get_session
+from hgmubarak_api.db import configure_engine, get_session, use_bypass, use_tenant
 from hgmubarak_api.main import CLIENT_HEADER, create_app
+from hgmubarak_api.models.tenant import Tenant
 from hgmubarak_api.models.user import User, UserRole
+from hgmubarak_api.tenants import provision_roles
 from hgmubarak_api.utilisateurs import UserCreate, create_user
 
 PASSWORD = "un-mot-de-passe-solide"
@@ -28,7 +32,7 @@ def engine() -> Iterator[Engine]:
     url = os.environ.get("HGM_DATABASE_URL")
     if not url:
         pytest.skip("PostgreSQL non disponible : définir HGM_DATABASE_URL")
-    eng = create_engine(url, connect_args={"connect_timeout": 5})
+    eng = configure_engine(create_engine(url, connect_args={"connect_timeout": 5}))
     yield eng
     eng.dispose()
 
@@ -37,7 +41,9 @@ def engine() -> Iterator[Engine]:
 def db_session(engine: Engine) -> Iterator[Session]:
     connection = engine.connect()
     transaction = connection.begin()
-    session = Session(bind=connection, join_transaction_mode="create_savepoint")
+    session = Session(
+        bind=connection, join_transaction_mode="create_savepoint", expire_on_commit=False
+    )
     try:
         yield session
     finally:
@@ -46,12 +52,28 @@ def db_session(engine: Engine) -> Iterator[Session]:
         connection.close()
 
 
+def new_tenant(db: Session, name: str) -> Tenant:
+    """Une organisation neuve avec ses rôles fournis ; la session travaille ensuite dedans."""
+    use_bypass(db)
+    tenant = Tenant(code=name.lower().replace(" ", "-"), name=name)
+    db.add(tenant)
+    db.flush()
+    provision_roles(db, tenant)
+    use_tenant(db, tenant.id)
+    return tenant
+
+
+@pytest.fixture
+def tenant(db_session: Session) -> Tenant:
+    return new_tenant(db_session, "Organisation de test")
+
+
 MakeUser = Callable[..., User]
 MakeClient = Callable[[], TestClient]
 
 
 @pytest.fixture
-def make_user(db_session: Session) -> MakeUser:
+def make_user(db_session: Session, tenant: Tenant) -> MakeUser:
     """Crée un compte avec le mot de passe PASSWORD (définitif sauf must_change=True)."""
 
     def make(
@@ -62,6 +84,7 @@ def make_user(db_session: Session) -> MakeUser:
         entity_code: str | None = None,
         full_name: str = "Personne Test",
     ) -> User:
+        use_tenant(db_session, tenant.id)
         body = UserCreate(phone=phone, full_name=full_name, role=role, entity_code=entity_code)
         return create_user(
             db_session,

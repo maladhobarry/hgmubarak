@@ -8,9 +8,22 @@ import { treeGuides } from "./tree";
 import type { Entity, EntityDetail } from "./types";
 import "./organisation.css";
 
-type Panel = "view" | "add" | "edit" | "deactivate" | "reactivate";
+type Panel = "view" | "add" | "addRoot" | "edit" | "deactivate" | "reactivate";
 
-export type OrgRights = { create: boolean; edit: boolean; disable: boolean };
+/** Niveaux proposés pour replier l'arbre : on n'affiche que jusqu'à ce niveau. */
+const LEVELS = [
+  { depth: 0, key: "societe_mere" },
+  { depth: 1, key: "pays" },
+  { depth: 2, key: "boutique_mere" },
+  { depth: 3, key: "branche" },
+] as const;
+
+const ancestors = (code: string) => {
+  const parts = code.split("-");
+  return parts.slice(1).map((_, i) => parts.slice(0, i + 1).join("-"));
+};
+
+export type OrgRights = { create: boolean; edit: boolean; disable: boolean; root: boolean };
 
 /** `rights` : cases cochées dans la grille des droits (module « organisation »). */
 export function OrganisationPage({ rights }: { rights: OrgRights }) {
@@ -25,6 +38,7 @@ export function OrganisationPage({ rights }: { rights: OrgRights }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
   const loadList = useCallback(async () => {
     try {
@@ -65,13 +79,50 @@ export function OrganisationPage({ rights }: { rights: OrgRights }) {
   const guides = useMemo(() => treeGuides(entities ?? []), [entities]);
   const filtering = query.trim() !== "";
 
+  // Nombre de descendants de chaque entité (pour « 5 masquées » quand on replie).
+  const descendants = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const entity of entities ?? []) {
+      for (const code of ancestors(entity.code)) {
+        counts.set(code, (counts.get(code) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [entities]);
+
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!entities || needle === "") {
-      return entities ?? [];
+    if (!entities) {
+      return [];
     }
-    return entities.filter((e) => e.code.toLowerCase().includes(needle) || e.name.toLowerCase().includes(needle));
-  }, [entities, query]);
+    if (needle !== "") {
+      return entities.filter((e) => e.code.toLowerCase().includes(needle) || e.name.toLowerCase().includes(needle));
+    }
+    return entities.filter((e) => !ancestors(e.code).some((code) => collapsed.has(code)));
+  }, [entities, query, collapsed]);
+
+  const toggle = (code: string) =>
+    setCollapsed((previous) => {
+      const next = new Set(previous);
+      if (next.has(code)) {
+        next.delete(code);
+      } else {
+        next.add(code);
+      }
+      return next;
+    });
+
+  /** Replie tout ce qui est au niveau choisi ou plus bas ; `null` = tout déplier. */
+  const showUpTo = (depth: number | null) =>
+    setCollapsed(
+      new Set(
+        depth === null
+          ? []
+          : (entities ?? []).filter((e) => e.depth >= depth && descendants.has(e.code)).map((e) => e.code),
+      ),
+    );
+
+  const levels = LEVELS.filter((level) => (entities ?? []).some((e) => e.depth > level.depth));
 
   function choose(code: string) {
     setSelected(code);
@@ -111,6 +162,12 @@ export function OrganisationPage({ rights }: { rights: OrgRights }) {
       (e) => t.org.created(e.name, e.code),
     );
 
+  const createRoot = (values: CreateValues) =>
+    run(
+      () => api.post<Entity>("/entites", { parent_code: null, type: "societe_mere", ...values }),
+      (e) => t.org.created(e.name, e.code),
+    );
+
   const update = (values: UpdateValues) =>
     detail &&
     run(
@@ -137,18 +194,39 @@ export function OrganisationPage({ rights }: { rights: OrgRights }) {
         subtitle={t.org.subtitle}
         aside={
           entities.length > 0 && (
-            <label className="ui-field org-search">
-              {t.org.search}
-              <span className="ui-input-group">
-                <span className="ui-input-icon ui-input-icon--lead">
-                  <Icon name="search" size={20} />
+            <div className="org-tools">
+              <label className="ui-field org-search">
+                {t.org.search}
+                <span className="ui-input-group">
+                  <span className="ui-input-icon ui-input-icon--lead">
+                    <Icon name="search" size={20} />
+                  </span>
+                  <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
                 </span>
-                <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
-              </span>
-            </label>
+              </label>
+              {rights.root && rights.create && (
+                <button type="button" className="ui-btn" onClick={() => setPanel("addRoot")}>
+                  <Icon name="plus" size={20} />
+                  {t.org.newRoot}
+                </button>
+              )}
+            </div>
           )
         }
       />
+
+      {panel === "addRoot" && rights.root && rights.create && (
+        <section className="ui-card ui-card--pad org-root-form">
+          <p className="ui-hint">{t.org.newRootHelp}</p>
+          <AddEntityForm
+            childType="societe_mere"
+            nextCode={null}
+            busy={busy}
+            onSubmit={createRoot}
+            onCancel={() => setPanel("view")}
+          />
+        </section>
+      )}
 
       {error && <Message tone="error">{error}</Message>}
       {notice && <Message tone="ok">{notice}</Message>}
@@ -178,6 +256,19 @@ export function OrganisationPage({ rights }: { rights: OrgRights }) {
       ) : (
         <div className="org-columns">
           <section aria-label={t.org.tree} className="ui-card org-tree">
+            {!filtering && levels.length > 0 && (
+              <div className="org-levels">
+                <span className="ui-hint">{t.org.showUpTo}</span>
+                {levels.map((level) => (
+                  <button key={level.key} type="button" className="org-level" onClick={() => showUpTo(level.depth + 1)}>
+                    {t.org.levels[level.key]}
+                  </button>
+                ))}
+                <button type="button" className="org-level" onClick={() => showUpTo(null)}>
+                  {t.org.levelAll}
+                </button>
+              </div>
+            )}
             {visible.length === 0 && <p className="ui-hint org-tree__empty">{t.org.noMatch(query)}</p>}
             <ul>
               {visible.map((entity) => {
@@ -187,6 +278,20 @@ export function OrganisationPage({ rights }: { rights: OrgRights }) {
                     {!filtering &&
                       guides.get(entity.code)?.map((guide, index) => (
                         <span key={index} className={`org-guide org-guide--${guide}`} aria-hidden="true" />
+                      ))}
+                    {!filtering &&
+                      (descendants.has(entity.code) ? (
+                        <button
+                          type="button"
+                          className={collapsed.has(entity.code) ? "org-fold org-fold--closed" : "org-fold"}
+                          aria-expanded={!collapsed.has(entity.code)}
+                          aria-label={collapsed.has(entity.code) ? t.org.expand(entity.name) : t.org.collapse(entity.name)}
+                          onClick={() => toggle(entity.code)}
+                        >
+                          <Icon name="chevron" size={18} />
+                        </button>
+                      ) : (
+                        <span className="org-fold org-fold--leaf" aria-hidden="true" />
                       ))}
                     <button
                       type="button"
@@ -204,7 +309,12 @@ export function OrganisationPage({ rights }: { rights: OrgRights }) {
                             <span className="ui-badge ui-badge--off ui-badge--sm">{t.org.inactiveBadge}</span>
                           )}
                         </span>
-                        <span className="montant org-node__code">{entity.code}</span>
+                        <span className="montant org-node__code">
+                          {entity.code}
+                          {!filtering && collapsed.has(entity.code) && (
+                            <span className="org-hidden"> · {t.org.hiddenCount(descendants.get(entity.code) ?? 0)}</span>
+                          )}
+                        </span>
                       </span>
                     </button>
                   </li>
