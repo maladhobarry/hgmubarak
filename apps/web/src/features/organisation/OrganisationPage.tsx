@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Message, PageHeader } from "../../components/ui";
 import { useT } from "../../i18n";
-import { api, errorMessage } from "../../lib/api";
+import { api, ApiError, errorMessage } from "../../lib/api";
 import { AddEntityForm, EditEntityForm, ReasonForm, type CreateValues, type UpdateValues } from "./EntityForms";
 import { treeGuides } from "./tree";
 import type { Entity, EntityDetail } from "./types";
@@ -131,7 +131,8 @@ export function OrganisationPage({ rights }: { rights: OrgRights }) {
     setNotice(null);
   }
 
-  async function run(action: () => Promise<Entity>, success: (entity: Entity) => string) {
+  /** Renvoie l'erreur éventuelle : le formulaire place sous ses champs celles qui en nomment un. */
+  async function run(action: () => Promise<Entity>, success: (entity: Entity) => string): Promise<unknown> {
     setBusy(true);
     setError(null);
     try {
@@ -144,8 +145,12 @@ export function OrganisationPage({ rights }: { rights: OrgRights }) {
       } else {
         setSelected(entity.code);
       }
+      return null;
     } catch (err) {
-      setError(errorText(err));
+      if (!(err instanceof ApiError && Object.keys(err.fields).length > 0)) {
+        setError(errorText(err));
+      }
+      return err;
     } finally {
       setBusy(false);
     }
@@ -169,16 +174,17 @@ export function OrganisationPage({ rights }: { rights: OrgRights }) {
     );
 
   const update = (values: UpdateValues) =>
-    detail &&
     run(
-      () => api.patch<Entity>(`/entites/${encodeURIComponent(detail.code)}`, values),
+      () => api.patch<Entity>(`/entites/${encodeURIComponent(detail?.code ?? "")}`, values),
       () => t.org.updated,
     );
 
   const setActive = (active: boolean) => (reason: string) =>
-    detail &&
     run(
-      () => api.post<Entity>(`/entites/${encodeURIComponent(detail.code)}/${active ? "reactiver" : "desactiver"}`, { reason }),
+      () =>
+        api.post<Entity>(`/entites/${encodeURIComponent(detail?.code ?? "")}/${active ? "reactiver" : "desactiver"}`, {
+          reason,
+        }),
       () => (active ? t.org.reactivated : t.org.deactivated),
     );
 

@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Message } from "../../components/ui";
 import { useT } from "../../i18n";
 import { api, errorMessage } from "../../lib/api";
+import { useFieldErrors } from "../../lib/useFieldErrors";
 import { useAuth } from "./AuthContext";
 import { AuthLayout } from "./AuthLayout";
 import type { Me } from "./types";
@@ -16,12 +17,12 @@ export function ChangePasswordForm({ first = false, onDone }: { first?: boolean;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const f = useFieldErrors();
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function send() {
     setDone(false);
     if (next !== confirm) {
-      setError(t.password.mismatch);
+      f.set("confirm", t.password.mismatch);
       return;
     }
     setBusy(true);
@@ -35,14 +36,16 @@ export function ChangePasswordForm({ first = false, onDone }: { first?: boolean;
       update(me);
       onDone?.();
     } catch (err) {
-      setError(errorMessage(t, err));
+      if (!f.fromApi(err)) {
+        setError(errorMessage(t, err));
+      }
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form className="ui-form" onSubmit={submit} aria-label={first ? t.password.firstTitle : t.password.changeTitle}>
+    <form className="ui-form" noValidate onSubmit={f.submit(() => void send())} aria-label={first ? t.password.firstTitle : t.password.changeTitle}>
       {error && <Message tone="error">{error}</Message>}
       {done && <Message tone="ok">{t.password.done}</Message>}
       <div className="ui-field">
@@ -53,9 +56,11 @@ export function ChangePasswordForm({ first = false, onDone }: { first?: boolean;
           type="password"
           autoComplete="current-password"
           required
+          {...f.field("current_password")}
           value={current}
           onChange={(e) => setCurrent(e.target.value)}
         />
+        {f.error("current_password")}
       </div>
       <div className="ui-field">
         <label htmlFor="pw-next">{t.password.next}</label>
@@ -67,10 +72,12 @@ export function ChangePasswordForm({ first = false, onDone }: { first?: boolean;
           required
           minLength={8}
           maxLength={128}
-          aria-describedby="pw-rules"
+          {...f.field("new_password")}
+          aria-describedby={f.errors.new_password ? f.field("new_password")["aria-describedby"] : "pw-rules"}
           value={next}
           onChange={(e) => setNext(e.target.value)}
         />
+        {f.error("new_password")}
         <p id="pw-rules" className="ui-hint">
           {t.password.rules}
         </p>
@@ -83,9 +90,11 @@ export function ChangePasswordForm({ first = false, onDone }: { first?: boolean;
           type="password"
           autoComplete="new-password"
           required
+          {...f.field("confirm")}
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
         />
+        {f.error("confirm")}
       </div>
       <button type="submit" className="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" disabled={busy}>
         {busy ? t.common.saving : t.password.submit}

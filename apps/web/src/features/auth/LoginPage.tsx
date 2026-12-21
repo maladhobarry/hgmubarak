@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Message } from "../../components/ui";
 import { useT } from "../../i18n";
 import { api, ApiError, errorMessage } from "../../lib/api";
+import { useFieldErrors } from "../../lib/useFieldErrors";
 import { useAuth } from "./AuthContext";
 import { AuthLayout } from "./AuthLayout";
 import type { DeviceStatus, Me } from "./types";
@@ -38,15 +39,17 @@ function PasswordForm({ onPin, device }: { onPin: (() => void) | null; device: D
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forgot, setForgot] = useState(false);
+  const f = useFieldErrors();
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function send() {
     setBusy(true);
     setError(null);
     try {
       signIn(await api.post<Me>("/auth/connexion", { phone, password }));
     } catch (err) {
-      setError(errorMessage(t, err));
+      if (!f.fromApi(err)) {
+        setError(errorMessage(t, err));
+      }
       setPassword("");
     } finally {
       setBusy(false);
@@ -65,7 +68,7 @@ function PasswordForm({ onPin, device }: { onPin: (() => void) | null; device: D
       )}
       {error && <Message tone="error">{error}</Message>}
 
-      <form className="ui-form" onSubmit={submit}>
+      <form className="ui-form" noValidate onSubmit={f.submit(() => void send())}>
         <div className="ui-field">
           <label htmlFor="login-phone">{t.login.phone}</label>
           <div className="ui-input-group">
@@ -80,10 +83,12 @@ function PasswordForm({ onPin, device }: { onPin: (() => void) | null; device: D
               className="montant"
               required
               maxLength={32}
+              {...f.field("phone")}
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
             />
           </div>
+          {f.error("phone")}
         </div>
 
         <div className="ui-field">
@@ -95,6 +100,7 @@ function PasswordForm({ onPin, device }: { onPin: (() => void) | null; device: D
               autoComplete="current-password"
               required
               maxLength={256}
+              {...f.field("password")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
@@ -108,6 +114,7 @@ function PasswordForm({ onPin, device }: { onPin: (() => void) | null; device: D
               <EyeIcon crossed={visible} />
             </button>
           </div>
+          {f.error("password")}
         </div>
 
         <button type="submit" className="ui-btn ui-btn--primary ui-btn--lg ui-btn--block" disabled={busy}>

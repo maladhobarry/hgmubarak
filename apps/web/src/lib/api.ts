@@ -11,15 +11,21 @@ export const API_URL: string = import.meta.env.VITE_API_URL ?? "http://localhost
 
 type ErrorKind = "detail" | "unreachable" | "invalid" | "server" | "failed";
 
+/** Erreur de saisie rattachée à un champ : message du serveur, ou règle à traduire ici. */
+export type FieldProblem = { message?: string; type?: string; limit?: number };
+
 export class ApiError extends Error {
   readonly status: number;
   readonly kind: ErrorKind;
+  /** Problèmes par nom de champ (« phone », « new_password »…), à afficher sous le champ. */
+  readonly fields: Record<string, FieldProblem>;
 
-  constructor(status: number, kind: ErrorKind, message = "") {
+  constructor(status: number, kind: ErrorKind, message = "", fields: Record<string, FieldProblem> = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.kind = kind;
+    this.fields = fields;
   }
 }
 
@@ -44,6 +50,13 @@ export function errorMessage(t: Messages, error: unknown): string {
 
 type Json = Record<string, unknown>;
 
+let language = "fr";
+
+/** Langue envoyée au serveur (Accept-Language) : ses messages d'erreur la suivent. */
+export function setApiLanguage(value: string) {
+  language = value;
+}
+
 let onSessionLost: (() => void) | null = null;
 
 // Un 401 sur ces routes est une réponse normale (mauvais mot de passe, pas encore connecté).
@@ -54,19 +67,33 @@ export function setSessionLostHandler(handler: (() => void) | null) {
   onSessionLost = handler;
 }
 
+type PydanticIssue = { loc?: unknown[]; type?: string; ctx?: { min_length?: number; max_length?: number } };
+
 function errorFrom(status: number, body: unknown): ApiError {
-  const detail = (body as { detail?: unknown } | null)?.detail;
+  const payload = body as { detail?: unknown; field?: unknown } | null;
+  const detail = payload?.detail;
   if (typeof detail === "string") {
-    return new ApiError(status, "detail", detail);
+    const field = typeof payload?.field === "string" ? payload.field : null;
+    return field
+      ? new ApiError(status, "detail", detail, { [field]: { message: detail } })
+      : new ApiError(status, "detail", detail);
   }
   if (Array.isArray(detail)) {
-    return new ApiError(status, "invalid");
+    // Erreurs de validation : chaque problème est rattaché au champ nommé en dernier dans `loc`.
+    const fields: Record<string, FieldProblem> = {};
+    for (const issue of detail as PydanticIssue[]) {
+      const name = issue.loc?.at(-1);
+      if (typeof name === "string" && !fields[name]) {
+        fields[name] = { type: issue.type, limit: issue.ctx?.min_length ?? issue.ctx?.max_length };
+      }
+    }
+    return new ApiError(status, "invalid", "", fields);
   }
   return new ApiError(status, status >= 500 ? "server" : "failed");
 }
 
 async function request<T>(method: string, path: string, body?: Json): Promise<T> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { "Accept-Language": language };
   if (body) {
     headers["Content-Type"] = "application/json";
   }

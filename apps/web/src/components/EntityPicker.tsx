@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
 import type { Entity } from "../features/organisation/types";
 import { useT } from "../i18n";
 import { Icon } from "./Icon";
@@ -12,13 +12,16 @@ type Props = {
   onChange: (code: string) => void;
   /** Proposer « Toute l'organisation » (personnes rattachées à tout le réseau). */
   allowAll: boolean;
+  /** Attributs du champ (nom, état invalide…) et message d'erreur à afficher dessous. */
+  fieldProps?: Record<string, unknown>;
+  errorNode?: ReactNode;
 };
 
 /**
  * Choix d'une entité quand il y a beaucoup de branches : on tape un bout de nom ou de code,
  * la liste se réduit, puis on choisit. La liste reste une liste native (claire au téléphone).
  */
-export function EntityPicker({ label, entities, value, onChange, allowAll }: Props) {
+export function EntityPicker({ label, entities, value, onChange, allowAll, fieldProps, errorNode }: Props) {
   const t = useT();
   const id = useId();
   const [query, setQuery] = useState("");
@@ -71,7 +74,14 @@ export function EntityPicker({ label, entities, value, onChange, allowAll }: Pro
       <label className="sr-only" htmlFor={id}>
         {label}
       </label>
-      <select id={id} className="ui-input" value={value} onChange={(e) => onChange(e.target.value)}>
+      <select
+        id={id}
+        className="ui-input"
+        required={!allowAll}
+        {...fieldProps}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
         {allowAll && <option value="">{t.users.wholeOrganisation}</option>}
         {!allowAll && value === "" && (
           <option value="" disabled>
@@ -85,6 +95,7 @@ export function EntityPicker({ label, entities, value, onChange, allowAll }: Pro
           </option>
         ))}
       </select>
+      {errorNode}
       {query !== "" && (
         <p className="ui-hint" aria-live="polite">
           {matches === 0 ? t.users.entityNone : t.users.entityCount(matches)}

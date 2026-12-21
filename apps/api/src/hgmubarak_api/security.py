@@ -14,6 +14,8 @@ import secrets
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
+from hgmubarak_api.i18n import TranslatedError
+
 _hasher = PasswordHasher()
 
 # Empreinte calculée une fois : vérifiée quand le numéro est inconnu, pour que la réponse
@@ -52,8 +54,8 @@ COMMON_PASSWORDS = frozenset(
 )
 
 
-class RuleError(ValueError):
-    """Valeur refusée : le message est affiché tel quel à l'utilisateur."""
+class RuleError(TranslatedError):
+    """Valeur refusée : le message (traduit) est affiché tel quel à l'utilisateur."""
 
 
 # ---------- mots de passe et codes PIN ----------
@@ -78,25 +80,25 @@ def needs_rehash(stored_hash: str) -> bool:
 def check_password(password: str, *, phone: str | None = None) -> None:
     """Règles ASVS 5.0 (V6.2) : longueur, mots courants interdits, aucune règle de composition."""
     if len(password) < PASSWORD_MIN:
-        raise RuleError(f"Le mot de passe doit avoir au moins {PASSWORD_MIN} caractères.")
+        raise RuleError("password_too_short", n=PASSWORD_MIN)
     if len(password) > PASSWORD_MAX:
-        raise RuleError(f"Le mot de passe doit avoir au plus {PASSWORD_MAX} caractères.")
+        raise RuleError("password_too_long", n=PASSWORD_MAX)
     if password.lower() in COMMON_PASSWORDS or len(set(password)) < 3:
-        raise RuleError("Ce mot de passe est trop facile à deviner. Choisissez-en un autre.")
+        raise RuleError("password_common")
     if phone:
         national = national_number(phone)
         if national and national in re.sub(r"\D", "", password):
-            raise RuleError("Le mot de passe ne doit pas contenir votre numéro de téléphone.")
+            raise RuleError("password_has_phone")
 
 
 def check_pin(pin: str) -> None:
     """Code PIN de 4 chiffres, en refusant les suites trop simples (0000, 1234, 9876…)."""
     if not re.fullmatch(rf"\d{{{PIN_LENGTH}}}", pin):
-        raise RuleError(f"Le code PIN doit avoir exactement {PIN_LENGTH} chiffres.")
+        raise RuleError("pin_length", n=PIN_LENGTH)
     digits = [int(c) for c in pin]
     steps = {b - a for a, b in itertools.pairwise(digits)}
     if steps in ({0}, {1}, {-1}) or pin in {"1212", "2580", "0852", "1122", "6969"}:
-        raise RuleError("Ce code PIN est trop simple. Choisissez-en un autre.")
+        raise RuleError("pin_too_simple")
 
 
 _UNAMBIGUOUS = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -137,7 +139,7 @@ def normalize_phone(raw: str) -> str:
     if not compact.startswith("+"):
         compact = DEFAULT_COUNTRY_PREFIX + compact
     if not _E164.fullmatch(compact):
-        raise RuleError("Ce numéro de téléphone n'est pas valide.")
+        raise RuleError("phone_invalid")
     return compact
 
 

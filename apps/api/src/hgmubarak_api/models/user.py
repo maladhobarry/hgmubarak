@@ -14,9 +14,10 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import INET, UUID
+from sqlalchemy.dialects.postgresql import INET, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from hgmubarak_api.db import Base
@@ -85,6 +86,18 @@ class User(Base):
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_active: Mapped[bool] = mapped_column(nullable=False, default=True, server_default="true")
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Double authentification (TOTP, ADR 0010) : secret chiffré, codes de secours hachés.
+    totp_secret: Mapped[str | None] = mapped_column(Text)
+    totp_pending: Mapped[str | None] = mapped_column(Text)
+    totp_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    totp_recovery: Mapped[list[str] | None] = mapped_column(JSONB)
+    # Suppression en deux temps (ADR 0010) : demande, validation (anonymisation), purge.
+    deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deletion_requested_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    deletion_reason: Mapped[str | None] = mapped_column(Text)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _now_column()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
@@ -93,6 +106,12 @@ class User(Base):
     entity: Mapped[Entity | None] = relationship(lazy="selectin")
     role: Mapped[Role | None] = relationship(lazy="selectin")
     tenant: Mapped[Tenant | None] = relationship(lazy="selectin")
+
+    @property
+    def mfa_required(self) -> bool:
+        """Double authentification obligatoire : administrateurs, auditeurs, plateforme."""
+        role = self.role
+        return self.is_platform or (role is not None and (role.is_admin or role.read_only))
 
     @property
     def first_name(self) -> str:
@@ -148,6 +167,8 @@ class UserSession(Base):
         UUID(as_uuid=True), ForeignKey("trusted_device.id", ondelete="RESTRICT"), index=True
     )
     method: Mapped[LoginMethod] = mapped_column(LOGIN_METHOD, nullable=False)
+    # Mot de passe juste, mais le code de double authentification reste à donner.
+    mfa_pending: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
     created_at: Mapped[datetime] = _now_column()
     last_seen_at: Mapped[datetime] = _now_column()
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

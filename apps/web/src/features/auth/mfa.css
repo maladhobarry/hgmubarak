@@ -1,0 +1,80 @@
+.mfa-code {
+  font-size: 1.75rem;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+
+.mfa-steps {
+  margin: 0;
+  padding-left: 1.4em;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  line-height: 1.45;
+}
+
+.mfa-steps li::marker {
+  color: var(--hgm-indigo);
+  font-weight: 700;
+}
+
+.mfa-qr {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.mfa-qr img {
+  padding: 10px;
+  border: 1px solid var(--hgm-bordure);
+  border-radius: 14px;
+  background: var(--hgm-blanc);
+}
+
+.mfa-qr p {
+  margin: 0;
+}
+
+.mfa-key {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--hgm-sable);
+  font-weight: 600;
+  word-break: break-all;
+  user-select: all;
+}
+
+.mfa-form {
+  margin-top: 12px;
+}
+
+.mfa-recovery {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-radius: var(--hgm-radius);
+  border: 2px solid var(--hgm-ocre);
+  background: #fffaf0;
+}
+
+.mfa-recovery h2 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--hgm-text-lg);
+}
+
+.mfa-recovery__list {
+  margin: 0;
+  padding-left: 1.6em;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 20px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  user-select: all;
+}

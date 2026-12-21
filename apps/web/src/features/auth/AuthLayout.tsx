@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon } from "../../components/Icon";
+import { LanguageSwitch } from "../../components/LanguageSwitch";
 import { Logo } from "../../components/Logo";
 import { useT } from "../../i18n";
 import "./auth.css";
@@ -34,6 +35,9 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         </svg>
       </aside>
       <div className="auth-main">
+        <div className="auth-lang">
+          <LanguageSwitch />
+        </div>
         <div className="auth-panel">
           <div className="auth-brand">
             <Logo size={44} />

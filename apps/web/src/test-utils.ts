@@ -20,6 +20,9 @@ export const ADMIN: Me = {
   must_change_password: false,
   method: "mot_de_passe",
   idle_minutes: 15,
+  mfa_step: null,
+  mfa_enabled: true,
+  mfa_required: true,
 };
 
 export const CASHIER: Me = {
@@ -29,6 +32,8 @@ export const CASHIER: Me = {
   full_name: "Awa Caissière",
   first_name: "Awa",
   role: { code: "caissier", name: "Caissier", is_admin: false, pin_allowed: true },
+  mfa_enabled: false,
+  mfa_required: false,
   permissions: { organisation: ["lire"], caisses: ["lire", "creer"] },
   entity: { code: "SM01-SN-BM01-B01", name: "Branche 1" },
 };

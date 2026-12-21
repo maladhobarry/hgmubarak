@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Message } from "../../components/ui";
 import { useT } from "../../i18n";
 import { api, errorMessage } from "../../lib/api";
+import { roleName } from "../../lib/roleName";
+import { useFieldErrors } from "../../lib/useFieldErrors";
 import type { ActionCode, Me, ModuleCode, Permissions } from "../auth/types";
 import type { Catalogue, RoleRow } from "./types";
 
@@ -31,6 +33,7 @@ export function RolesTab({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const f = useFieldErrors();
 
   const load = useCallback(
     async (focus?: string) => {
@@ -109,8 +112,7 @@ export function RolesTab({ me }: { me: Me }) {
     }
   }
 
-  async function copy(event: FormEvent) {
-    event.preventDefault();
+  async function copy() {
     if (!role || !copyName) {
       return;
     }
@@ -122,7 +124,9 @@ export function RolesTab({ me }: { me: Me }) {
       setCopyName(null);
       setNotice(t.roles.copied(created.name));
     } catch (err) {
-      setError(errorMessage(t, err));
+      if (!f.fromApi(err)) {
+        setError(errorMessage(t, err));
+      }
     } finally {
       setBusy(false);
     }
@@ -147,7 +151,7 @@ export function RolesTab({ me }: { me: Me }) {
             className={item.id === role.id ? "rol-chip rol-chip--on" : "rol-chip"}
             onClick={() => pick(item)}
           >
-            {item.name}
+            {roleName(t, item)}
           </button>
         ))}
       </fieldset>
@@ -155,10 +159,10 @@ export function RolesTab({ me }: { me: Me }) {
       {error && <Message tone="error">{error}</Message>}
       {notice && <Message tone="ok">{notice}</Message>}
 
-      <section className="ui-card ui-card--pad rol-card" aria-label={role.name}>
+      <section className="ui-card ui-card--pad rol-card" aria-label={roleName(t, role)}>
         <div className="rol-head">
           <div>
-            <h2>{role.name}</h2>
+            <h2>{roleName(t, role)}</h2>
             <p className="ui-hint">{t.roles.intro}</p>
             <p className="rol-tags">
               {role.read_only && <span className="ui-badge ui-badge--off ui-badge--sm">{t.roles.readOnlyBadge}</span>}
@@ -174,11 +178,14 @@ export function RolesTab({ me }: { me: Me }) {
         </div>
 
         {copyName !== null && (
-          <form className="rol-copy ui-enter" onSubmit={copy}>
-            <label className="ui-field">
+          <form className="rol-copy ui-enter" noValidate onSubmit={f.submit(() => void copy())}>
+            <div className="ui-field">
+              <label className="ui-field__label">
               {t.roles.copyName}
-              <input className="ui-input" required minLength={2} maxLength={80} value={copyName} onChange={(e) => setCopyName(e.target.value)} />
-            </label>
+              <input className="ui-input" required minLength={2} maxLength={80} {...f.field("name")} value={copyName} onChange={(e) => setCopyName(e.target.value)} />
+              </label>
+              {f.error("name")}
+            </div>
             <div className="ui-actions">
               <button type="submit" className="ui-btn ui-btn--primary" disabled={busy}>
                 {t.roles.copyCreate}

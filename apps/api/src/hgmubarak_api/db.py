@@ -93,7 +93,7 @@ def configure_engine(engine: Engine) -> Engine:
     @event.listens_for(engine, "connect")
     def _set_role(dbapi_connection: Any, _record: Any) -> None:
         cursor = dbapi_connection.cursor()
-        cursor.execute(f"SET ROLE {APP_ROLE}")
+        cursor.execute("SET ROLE hgm_app")  # = APP_ROLE, écrit en entier
         cursor.close()
         dbapi_connection.commit()
 

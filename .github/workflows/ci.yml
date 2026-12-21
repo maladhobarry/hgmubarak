@@ -107,7 +107,10 @@ jobs:
           tar -xzf "/tmp/$archive" -C /tmp gitleaks
           /tmp/gitleaks git --redact --verbose --exit-code 1 .
       - name: Analyse statique (Semgrep)
+        # Règle exclue : react-props-spreading (style). Les seuls attributs étalés viennent de
+        # notre hook useFieldErrors (nom, aria-invalid, aria-describedby) : aucune donnée extérieure.
         run: |
           pipx run "semgrep==${SEMGREP_VERSION}" scan --error --metrics=off \
             --config p/python --config p/typescript --config p/react \
-            --config p/secrets --config p/owasp-top-ten --config p/github-actions
+            --config p/secrets --config p/owasp-top-ten --config p/github-actions \
+            --exclude-rule typescript.react.best-practice.react-props-spreading

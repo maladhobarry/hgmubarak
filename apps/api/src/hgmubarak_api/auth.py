@@ -9,7 +9,7 @@
 import uuid
 from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -20,11 +20,13 @@ from hgmubarak_api.deps import (
     AnySessionDep,
     AuthDb,
     CurrentDep,
+    PendingOkDep,
     SettingsDep,
     client_ip,
     user_agent,
     utcnow,
 )
+from hgmubarak_api.i18n import error, field_error
 from hgmubarak_api.models.user import (
     LoginEvent,
     LoginMethod,
@@ -48,15 +50,15 @@ from hgmubarak_api.security import (
 
 router = APIRouter(prefix="/auth", tags=["connexion"])
 
-WRONG_CREDENTIALS = "Numéro ou mot de passe incorrect."
-ACCOUNT_LOCKED = "Ce compte est bloqué après 5 erreurs. Votre gérant peut le débloquer."
-ACCOUNT_DISABLED = "Ce compte est désactivé. Adressez-vous à votre gérant."
-WRONG_PIN = "Code PIN incorrect."
-PIN_LOCKED = "Code PIN bloqué après 5 erreurs. Connectez-vous avec votre mot de passe."
-PIN_UNAVAILABLE = "Le code PIN n'est pas activé sur cet appareil."
-PIN_CASHIERS_ONLY = "Le code PIN n'est pas prévu pour votre rôle."
-PIN_NEEDS_LOGIN = "Pour changer le code PIN, connectez-vous avec votre mot de passe."
-CURRENT_MISMATCH = "Le mot de passe actuel est incorrect."
+WRONG_CREDENTIALS = "wrong_credentials"
+ACCOUNT_LOCKED = "account_locked"
+ACCOUNT_DISABLED = "account_disabled"
+WRONG_PIN = "wrong_pin"
+PIN_LOCKED = "pin_locked"
+PIN_UNAVAILABLE = "pin_unavailable"
+PIN_CASHIERS_ONLY = "pin_not_for_role"
+PIN_NEEDS_LOGIN = "pin_needs_login"
+CURRENT_MISMATCH = "current_mismatch"
 DEVICE_COOKIE_DAYS = 365
 
 
@@ -109,6 +111,10 @@ class Me(BaseModel):
     must_change_password: bool
     method: LoginMethod
     idle_minutes: int
+    # Double authentification : "verify" = code attendu, "enroll" = à activer avant de continuer.
+    mfa_step: str | None
+    mfa_enabled: bool
+    mfa_required: bool
 
 
 class DeviceStatus(BaseModel):
@@ -150,6 +156,9 @@ def _me(session: UserSession, settings: Settings) -> Me:
         must_change_password=user.must_change_password,
         method=session.method,
         idle_minutes=settings.session_idle_minutes,
+        mfa_step=("verify" if user.totp_secret else "enroll") if session.mfa_pending else None,
+        mfa_enabled=user.totp_secret is not None,
+        mfa_required=settings.mfa_enforced and user.mfa_required,
     )
 
 
@@ -193,6 +202,9 @@ def _open_session(
         user_id=user.id,
         device_id=device.id if device else None,
         method=method,
+        # Par mot de passe : code de double authentification si activée ou obligatoire.
+        mfa_pending=method is LoginMethod.PASSWORD
+        and (user.totp_secret is not None or (settings.mfa_enforced and user.mfa_required)),
         last_seen_at=now,
         expires_at=now + timedelta(hours=settings.session_max_hours),
         ip_address=client_ip(request),
@@ -255,7 +267,7 @@ def login(
     try:
         phone = normalize_phone(body.phone)
     except RuleError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+        raise field_error(status.HTTP_422_UNPROCESSABLE_CONTENT, exc, "phone") from exc
     user = db.scalar(select(User).where(User.phone == phone).with_for_update())
 
     if user is None or user.locked_at is not None:
@@ -271,8 +283,8 @@ def login(
         )
         db.commit()
         if user is None:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, WRONG_CREDENTIALS)
-        raise HTTPException(status.HTTP_423_LOCKED, ACCOUNT_LOCKED)
+            raise error(status.HTTP_401_UNAUTHORIZED, WRONG_CREDENTIALS)
+        raise error(status.HTTP_423_LOCKED, ACCOUNT_LOCKED)
 
     if not verify_secret(user.password_hash, body.password):
         user.failed_attempts += 1
@@ -292,15 +304,15 @@ def login(
             )
         db.commit()
         if locked:
-            raise HTTPException(status.HTTP_423_LOCKED, ACCOUNT_LOCKED)
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, WRONG_CREDENTIALS)
+            raise error(status.HTTP_423_LOCKED, ACCOUNT_LOCKED)
+        raise error(status.HTTP_401_UNAUTHORIZED, WRONG_CREDENTIALS)
 
     if not user.is_active or (user.tenant is not None and not user.tenant.is_active):
         _event(
             db, request, method=LoginMethod.PASSWORD, success=False, user=user, reason="desactive"
         )
         db.commit()
-        raise HTTPException(status.HTTP_403_FORBIDDEN, ACCOUNT_DISABLED)
+        raise error(status.HTTP_403_FORBIDDEN, ACCOUNT_DISABLED)
 
     user.failed_attempts = 0
     if needs_rehash(user.password_hash):
@@ -319,15 +331,15 @@ def login_with_pin(
 ) -> Me:
     device = _device_from_cookie(db, request.cookies.get(settings.device_cookie))
     if device is None or device.pin_hash is None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, PIN_UNAVAILABLE)
+        raise error(status.HTTP_403_FORBIDDEN, PIN_UNAVAILABLE)
     user = device.user
     if device.pin_locked_at is not None:
-        raise HTTPException(status.HTTP_423_LOCKED, PIN_LOCKED)
+        raise error(status.HTTP_423_LOCKED, PIN_LOCKED)
     if user.locked_at is not None:
-        raise HTTPException(status.HTTP_423_LOCKED, ACCOUNT_LOCKED)
+        raise error(status.HTTP_423_LOCKED, ACCOUNT_LOCKED)
     tenant_off = user.tenant is not None and not user.tenant.is_active
     if not user.is_active or tenant_off or user.role is None or not user.role.pin_allowed:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, ACCOUNT_DISABLED)
+        raise error(status.HTTP_403_FORBIDDEN, ACCOUNT_DISABLED)
 
     if not verify_secret(device.pin_hash, body.pin):
         device.pin_failed_attempts += 1
@@ -347,8 +359,8 @@ def login_with_pin(
             )
         db.commit()
         if locked:
-            raise HTTPException(status.HTTP_423_LOCKED, PIN_LOCKED)
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, WRONG_PIN)
+            raise error(status.HTTP_423_LOCKED, PIN_LOCKED)
+        raise error(status.HTTP_401_UNAUTHORIZED, WRONG_PIN)
 
     device.pin_failed_attempts = 0
     device.last_used_at = utcnow()
@@ -382,13 +394,13 @@ def set_device_pin(
     """Autorise cet appareil et y active (ou change) le code PIN du caissier connecté."""
     user = principal.session.user
     if user.role is None or not user.role.pin_allowed:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, PIN_CASHIERS_ONLY)
+        raise error(status.HTTP_403_FORBIDDEN, PIN_CASHIERS_ONLY)
     if principal.session.method is not LoginMethod.PASSWORD:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, PIN_NEEDS_LOGIN)
+        raise error(status.HTTP_403_FORBIDDEN, PIN_NEEDS_LOGIN)
     try:
         check_pin(body.pin)
     except RuleError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+        raise field_error(status.HTTP_422_UNPROCESSABLE_CONTENT, exc, "pin") from exc
 
     device = _device_from_cookie(db, request.cookies.get(settings.device_cookie))
     action = "appareil.changer_pin"
@@ -425,7 +437,7 @@ def set_device_pin(
 
 
 @router.get("/moi", response_model=Me)
-def whoami(principal: AnySessionDep, settings: SettingsDep) -> Me:
+def whoami(principal: PendingOkDep, settings: SettingsDep) -> Me:
     return _me(principal.session, settings)
 
 
@@ -459,16 +471,15 @@ def change_password(
     """Change le mot de passe ; ferme les autres sessions de la personne."""
     user = principal.session.user
     if not verify_secret(user.password_hash, body.current_password):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, CURRENT_MISMATCH)
-    if body.new_password == body.current_password:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "Le nouveau mot de passe doit être différent de l'actuel.",
+        raise error(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, CURRENT_MISMATCH, field="current_password"
         )
+    if body.new_password == body.current_password:
+        raise error(status.HTTP_422_UNPROCESSABLE_CONTENT, "same_password", field="new_password")
     try:
         check_password(body.new_password, phone=user.phone)
     except RuleError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+        raise field_error(status.HTTP_422_UNPROCESSABLE_CONTENT, exc, "new_password") from exc
     user.password_hash = hash_secret(body.new_password)
     user.must_change_password = False
     _revoke_sessions(db, user.id, keep=principal.session.id)

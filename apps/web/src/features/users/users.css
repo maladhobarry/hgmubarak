@@ -561,3 +561,9 @@
 .rol-grid thead th:first-child {
   background: var(--hgm-sable);
 }
+
+.usr-pending {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

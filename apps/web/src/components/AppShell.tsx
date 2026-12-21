@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 import { useAuth } from "../features/auth/AuthContext";
 import { useT } from "../i18n";
 import { can } from "../lib/rights";
+import { roleName } from "../lib/roleName";
 import { Icon, type IconName } from "./Icon";
+import { LanguageSwitch } from "./LanguageSwitch";
 import { Logo } from "./Logo";
 import "./AppShell.css";
 
@@ -62,12 +64,13 @@ export function AppShell({ page, onNavigate, children }: Props) {
         </div>
         {me && (
           <div className="shell__user">
+            <LanguageSwitch tone="dark" />
             <span className="shell__avatar" aria-hidden="true">
               {initials(me.full_name)}
             </span>
             <p className="shell__hello">
               {t.shell.hello(me.first_name)}
-              <small>{me.is_platform ? t.shell.platformRole : me.role?.name}</small>
+              <small>{me.is_platform ? t.shell.platformRole : (me.role ? roleName(t, me.role) : "")}</small>
             </p>
             <button type="button" className="shell__logout" aria-label={t.shell.logout} onClick={() => void signOut()}>
               <Icon name="logout" size={20} />

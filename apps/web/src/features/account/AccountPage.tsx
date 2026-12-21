@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Message, PageHeader } from "../../components/ui";
 import { useT } from "../../i18n";
 import { api, errorMessage } from "../../lib/api";
 import { formatDateTime, formatPhone } from "../../lib/format";
+import { roleName } from "../../lib/roleName";
+import { useFieldErrors } from "../../lib/useFieldErrors";
 import { useAuth } from "../auth/AuthContext";
 import { ChangePasswordForm } from "../auth/ChangePasswordForm";
+import { MfaCard } from "../auth/Mfa";
 import type { DeviceStatus, LoginEvent, Me } from "../auth/types";
 import "./account.css";
 
@@ -34,11 +37,12 @@ function PinCard({ me }: { me: Me }) {
     void loadStatus();
   }, [loadStatus]);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  const f = useFieldErrors();
+
+  async function send() {
     setDone(false);
     if (pin !== confirm) {
-      setError(t.account.pinMismatch);
+      f.set("pin_confirm", t.account.pinMismatch);
       return;
     }
     setBusy(true);
@@ -50,7 +54,9 @@ function PinCard({ me }: { me: Me }) {
       setDone(true);
       await loadStatus();
     } catch (err) {
-      setError(errorMessage(t, err));
+      if (!f.fromApi(err)) {
+        setError(errorMessage(t, err));
+      }
     } finally {
       setBusy(false);
     }
@@ -71,7 +77,7 @@ function PinCard({ me }: { me: Me }) {
       {me.method === "pin" ? (
         <p className="ui-hint">{t.account.pinNeedsPassword}</p>
       ) : (
-        <form className="ui-form" onSubmit={submit} aria-label={t.account.pinTitle}>
+        <form className="ui-form" noValidate onSubmit={f.submit(() => void send())} aria-label={t.account.pinTitle}>
           <div className="acc-pin-row">
             <div className="ui-field">
               <label htmlFor="pin-new">{t.account.pinNew}</label>
@@ -83,9 +89,12 @@ function PinCard({ me }: { me: Me }) {
                 autoComplete="off"
                 required
                 pattern="\d{4}"
+                data-error={t.account.pinRule}
+                {...f.field("pin")}
                 value={pin}
                 onChange={(e) => setPin(digitsOnly(e.target.value))}
               />
+              {f.error("pin")}
             </div>
             <div className="ui-field">
               <label htmlFor="pin-confirm">{t.account.pinConfirm}</label>
@@ -97,9 +106,12 @@ function PinCard({ me }: { me: Me }) {
                 autoComplete="off"
                 required
                 pattern="\d{4}"
+                data-error={t.account.pinRule}
+                {...f.field("pin_confirm")}
                 value={confirm}
                 onChange={(e) => setConfirm(digitsOnly(e.target.value))}
               />
+              {f.error("pin_confirm")}
             </div>
           </div>
           <p className="ui-hint">{t.account.pinRule}</p>
@@ -181,7 +193,7 @@ export function AccountPage() {
         </div>
         <div>
           <dt>{t.account.role}</dt>
-          <dd>{me.role?.name ?? t.shell.platformRole}</dd>
+          <dd>{me.role ? roleName(t, me.role) : t.shell.platformRole}</dd>
         </div>
         <div>
           <dt>{t.account.scope}</dt>
@@ -189,6 +201,7 @@ export function AccountPage() {
         </div>
       </dl>
       {me.role?.pin_allowed && <PinCard me={me} />}
+      {me.method === "mot_de_passe" && <MfaCard me={me} />}
       <section className="ui-card ui-card--pad" aria-labelledby="password-title">
         <h2 id="password-title" className="acc-title">
           <Icon name="key" />

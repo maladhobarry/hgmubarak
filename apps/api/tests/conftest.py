@@ -100,8 +100,11 @@ def make_user(db_session: Session, tenant: Tenant) -> MakeUser:
 
 @pytest.fixture
 def client_factory(db_session: Session) -> MakeClient:
-    """Clients HTTP sur la même base de test, chacun avec ses propres cookies (un « appareil »)."""
-    app = create_app(Settings(environment=Environment.TEST))
+    """Clients HTTP sur la même base de test, chacun avec ses propres cookies (un « appareil »).
+
+    Double authentification non imposée ici ; test_mfa_api.py la teste avec `mfa_enforced=True`.
+    """
+    app = create_app(Settings(environment=Environment.TEST, mfa_enforced=False))
     app.dependency_overrides[get_session] = lambda: db_session
     return lambda: TestClient(app, headers={CLIENT_HEADER: "test"})
 

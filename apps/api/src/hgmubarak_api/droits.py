@@ -9,13 +9,14 @@ import unicodedata
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from hgmubarak_api.audit import record_audit
 from hgmubarak_api.deps import AdminDep, Principal, SessionDep, client_ip, require
+from hgmubarak_api.i18n import error
 from hgmubarak_api.models.role import Role, RolePermission
 from hgmubarak_api.models.user import User
 from hgmubarak_api.permissions import READ_ONLY_ACTIONS, Action, Module, permission_map
@@ -27,9 +28,9 @@ SYSTEM_ORDER = ("admin", "responsable_bm", "gerant", "caissier", "auditeur")
 
 CanRead = Annotated[Principal, Depends(require(Module.UTILISATEURS, Action.LIRE))]
 
-ADMIN_LOCKED = "Le super administrateur a tous les droits : sa grille ne se modifie pas."
-READ_ONLY = "Ce rôle est en lecture seule : seules les actions Lire et Exporter sont possibles."
-NAME_TAKEN = "Un rôle porte déjà ce nom."
+ADMIN_LOCKED = "admin_locked"
+READ_ONLY = "read_only_role"
+NAME_TAKEN = "role_name_taken"
 
 
 class Grant(BaseModel):
@@ -102,7 +103,7 @@ def _name_free(db: Session, name: str, *, except_id: uuid.UUID | None = None) ->
     if except_id is not None:
         query = query.where(Role.id != except_id)
     if db.scalar(query) is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, NAME_TAKEN)
+        raise error(status.HTTP_409_CONFLICT, NAME_TAKEN, field="name")
 
 
 @router.get("/catalogue", response_model=Catalogue)
@@ -129,7 +130,7 @@ def copy_role(body: RoleCopy, request: Request, principal: AdminDep, db: Session
     """« Copier ce rôle » : un nouveau rôle part de la grille d'un rôle existant."""
     source = db.scalar(select(Role).where(Role.code == body.copy_from))
     if source is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Rôle introuvable : {body.copy_from}")
+        raise error(status.HTTP_404_NOT_FOUND, "role_not_found_code", code=body.copy_from)
     _name_free(db, body.name)
     base = _slug(body.name)
     code, n = base, 2
@@ -171,9 +172,9 @@ def update_role(
 ) -> RoleOut:
     role = db.get(Role, role_id, with_for_update=True)
     if role is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Rôle introuvable.")
+        raise error(status.HTTP_404_NOT_FOUND, "role_not_found")
     if role.is_admin:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, ADMIN_LOCKED)
+        raise error(status.HTTP_403_FORBIDDEN, ADMIN_LOCKED)
     before = role.audit_view()
     if body.name is not None:
         _name_free(db, body.name, except_id=role.id)
@@ -183,7 +184,7 @@ def update_role(
     if body.permissions is not None:
         wanted = {(g.module, g.action) for g in body.permissions}
         if role.read_only and any(a not in READ_ONLY_ACTIONS for _, a in wanted):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, READ_ONLY)
+            raise error(status.HTTP_422_UNPROCESSABLE_CONTENT, READ_ONLY)
         role.permissions = [
             RolePermission(module=m.value, action=a.value) for m, a in sorted(wanted)
         ]

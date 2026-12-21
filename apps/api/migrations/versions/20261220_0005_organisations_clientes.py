@@ -22,7 +22,6 @@ down_revision: str | None = "0004"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-APP_ROLE = "hgm_app"
 CURRENT_TENANT = "nullif(current_setting('app.tenant_id', true), '')::uuid"
 # Tables isolées par organisation ; « obligatoire » = tenant_id NOT NULL.
 TENANT_TABLES = {
@@ -33,7 +32,51 @@ TENANT_TABLES = {
     "user_session": False,
     "trusted_device": False,
 }
-POLICY = f"current_setting('app.bypass', true) = 'on' OR tenant_id = {CURRENT_TENANT}"
+# Instructions SQL écrites en entier (aucune assemblée à partir de variables).
+GRANTS = (
+    "GRANT hgm_app TO CURRENT_USER",
+    "GRANT USAGE ON SCHEMA public TO hgm_app",
+    "GRANT SELECT, INSERT, UPDATE ON entity, tenant, app_user TO hgm_app",
+    "GRANT SELECT, INSERT, UPDATE ON user_session, trusted_device TO hgm_app",
+    "GRANT SELECT, INSERT, UPDATE, DELETE ON role, role_permission TO hgm_app",
+    "GRANT SELECT, INSERT ON audit_log, login_event TO hgm_app",
+    "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO hgm_app",
+)
+_RULE = (
+    "(current_setting('app.bypass', true) = 'on'"
+    " OR tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid)"
+)
+RLS_ON = (
+    "ALTER TABLE entity ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE role ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE role_permission ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE app_user ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE user_session ENABLE ROW LEVEL SECURITY",
+    "ALTER TABLE trusted_device ENABLE ROW LEVEL SECURITY",
+    "CREATE POLICY tenant_isolation ON entity USING " + _RULE + " WITH CHECK " + _RULE,
+    "CREATE POLICY tenant_isolation ON role USING " + _RULE + " WITH CHECK " + _RULE,
+    "CREATE POLICY tenant_isolation ON role_permission USING " + _RULE + " WITH CHECK " + _RULE,
+    "CREATE POLICY tenant_isolation ON app_user USING " + _RULE + " WITH CHECK " + _RULE,
+    "CREATE POLICY tenant_isolation ON user_session USING " + _RULE + " WITH CHECK " + _RULE,
+    "CREATE POLICY tenant_isolation ON trusted_device USING " + _RULE + " WITH CHECK " + _RULE,
+)
+RLS_OFF = (
+    "DROP POLICY IF EXISTS tenant_isolation ON entity",
+    "DROP POLICY IF EXISTS tenant_isolation ON role",
+    "DROP POLICY IF EXISTS tenant_isolation ON role_permission",
+    "DROP POLICY IF EXISTS tenant_isolation ON app_user",
+    "DROP POLICY IF EXISTS tenant_isolation ON user_session",
+    "DROP POLICY IF EXISTS tenant_isolation ON trusted_device",
+    "ALTER TABLE entity DISABLE ROW LEVEL SECURITY",
+    "ALTER TABLE role DISABLE ROW LEVEL SECURITY",
+    "ALTER TABLE role_permission DISABLE ROW LEVEL SECURITY",
+    "ALTER TABLE app_user DISABLE ROW LEVEL SECURITY",
+    "ALTER TABLE user_session DISABLE ROW LEVEL SECURITY",
+    "ALTER TABLE trusted_device DISABLE ROW LEVEL SECURITY",
+    "REVOKE ALL ON ALL TABLES IN SCHEMA public FROM hgm_app",
+    "REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM hgm_app",
+    "REVOKE USAGE ON SCHEMA public FROM hgm_app",
+)
 
 
 def upgrade() -> None:
@@ -71,7 +114,9 @@ def upgrade() -> None:
                 "tenant_id", sa.UUID(), server_default=sa.text(CURRENT_TENANT), nullable=True
             ),
         )
-        op.execute(sa.text(f"UPDATE {table} SET tenant_id = :t").bindparams(t=tenant_id))  # noqa: S608
+        # Requête construite par SQLAlchemy (aucun SQL assemblé à la main).
+        rows = sa.table(table, sa.column("tenant_id", sa.UUID()))
+        op.execute(rows.update().values(tenant_id=tenant_id))
         if required:
             op.alter_column(table, "tenant_id", nullable=False)
         op.create_foreign_key(
@@ -119,29 +164,16 @@ def upgrade() -> None:
         END $$;
         """
     )
-    op.execute(f"GRANT {APP_ROLE} TO CURRENT_USER")
-    op.execute(f"GRANT USAGE ON SCHEMA public TO {APP_ROLE}")
-    op.execute(f"GRANT SELECT, INSERT, UPDATE ON entity, tenant, app_user TO {APP_ROLE}")
-    op.execute(f"GRANT SELECT, INSERT, UPDATE ON user_session, trusted_device TO {APP_ROLE}")
-    op.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON role, role_permission TO {APP_ROLE}")
-    op.execute(f"GRANT SELECT, INSERT ON audit_log, login_event TO {APP_ROLE}")
-    op.execute(f"GRANT SELECT ON alembic_version TO {APP_ROLE}")
-    op.execute(f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {APP_ROLE}")
+    for statement in GRANTS:
+        op.execute(statement)
 
-    for table in TENANT_TABLES:
-        op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
-        op.execute(
-            f"CREATE POLICY tenant_isolation ON {table} USING ({POLICY}) WITH CHECK ({POLICY})"
-        )
+    for statement in RLS_ON:
+        op.execute(statement)
 
 
 def downgrade() -> None:
-    for table in TENANT_TABLES:
-        op.execute(f"DROP POLICY IF EXISTS tenant_isolation ON {table}")
-        op.execute(f"ALTER TABLE {table} DISABLE ROW LEVEL SECURITY")
-    op.execute(f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {APP_ROLE}")
-    op.execute(f"REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM {APP_ROLE}")
-    op.execute(f"REVOKE USAGE ON SCHEMA public FROM {APP_ROLE}")
+    for statement in RLS_OFF:
+        op.execute(statement)
 
     op.drop_index(op.f("ix_audit_log_tenant_id"), table_name="audit_log")
     op.drop_column("audit_log", "tenant_id")

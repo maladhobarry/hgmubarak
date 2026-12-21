@@ -194,8 +194,17 @@ button.shell__link--current:hover {
   }
 
   .shell__tenant {
-    max-width: 120px;
+    max-width: 110px;
     margin-left: 0;
+  }
+
+  /* Téléphone : le bonjour cède la place ; l'avatar (initiales) reste. */
+  .shell__hello {
+    display: none;
+  }
+
+  .shell__user {
+    gap: 8px;
   }
 
   .shell__logout {

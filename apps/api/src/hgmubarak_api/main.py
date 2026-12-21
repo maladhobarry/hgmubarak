@@ -9,8 +9,9 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from hgmubarak_api import __version__, auth, droits, entites, tenants, utilisateurs
+from hgmubarak_api import __version__, auth, droits, entites, mfa, tenants, utilisateurs
 from hgmubarak_api.config import Settings, get_settings
+from hgmubarak_api.i18n import FieldHTTPException, set_language, tr
 from hgmubarak_api.logging import configure_logging, get_logger
 
 SECURITY_HEADERS = {
@@ -42,12 +43,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings = settings
+
+    @app.exception_handler(FieldHTTPException)
+    async def field_error_handler(_request: Request, exc: FieldHTTPException) -> JSONResponse:
+        return JSONResponse({"detail": exc.detail, "field": exc.field}, status_code=exc.status_code)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH"],
-        allow_headers=["Content-Type", "X-Request-ID", CLIENT_HEADER],
+        allow_headers=["Content-Type", "X-Request-ID", "Accept-Language", CLIENT_HEADER],
     )
 
     @app.middleware("http")
@@ -55,13 +61,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
+        lang = set_language(request.headers.get("Accept-Language"))
         structlog.contextvars.bind_contextvars(request_id=request_id)
         started = time.perf_counter()
         try:
             if request.method in WRITE_METHODS and not request.headers.get(CLIENT_HEADER):
-                response: Response = JSONResponse(
-                    {"detail": "Requête refusée : client non reconnu."}, status_code=403
-                )
+                response: Response = JSONResponse({"detail": tr("client_refused")}, status_code=403)
             else:
                 response = await call_next(request)
         finally:
@@ -76,10 +81,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             request_id=request_id,
         )
         response.headers["X-Request-ID"] = request_id
+        response.headers["Content-Language"] = lang.value
         response.headers.update(SECURITY_HEADERS)
         return response
 
     app.include_router(auth.router)
+    app.include_router(mfa.router)
     app.include_router(utilisateurs.router)
     app.include_router(droits.router)
     app.include_router(tenants.router)

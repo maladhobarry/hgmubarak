@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { Message, PageHeader } from "../../components/ui";
 import { useT } from "../../i18n";
-import { api, errorMessage } from "../../lib/api";
+import { api, ApiError, errorMessage } from "../../lib/api";
 import { formatDateTime, formatPhone } from "../../lib/format";
+import { useFieldErrors } from "../../lib/useFieldErrors";
 import { ReasonForm } from "../organisation/EntityForms";
 import "./platform.css";
 
@@ -21,6 +22,7 @@ export function PlatformPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const f = useFieldErrors();
 
   const load = useCallback(async () => {
     try {
@@ -37,8 +39,7 @@ export function PlatformPage() {
     void load();
   }, [load]);
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit() {
     setBusy(true);
     setError(null);
     try {
@@ -49,7 +50,13 @@ export function PlatformPage() {
       setForm({ name: "", admin_full_name: "", admin_phone: "" });
       await load();
     } catch (err) {
-      setError(errorMessage(t, err));
+      // Le serveur nomme « phone » le numéro du premier administrateur : on le place sous ce champ.
+      const phone = err instanceof ApiError ? err.fields.phone : undefined;
+      if (phone?.message) {
+        f.set("admin_phone", phone.message);
+      } else if (!f.fromApi(err)) {
+        setError(errorMessage(t, err));
+      }
     } finally {
       setBusy(false);
     }
@@ -111,21 +118,30 @@ export function PlatformPage() {
 
       {adding && (
         <section className="ui-card ui-card--pad plt-form">
-          <form className="ui-form ui-enter" onSubmit={submit} aria-label={t.platform.addTitle}>
+          <form className="ui-form ui-enter" noValidate onSubmit={f.submit(() => void submit())} aria-label={t.platform.addTitle}>
             <h2>{t.platform.addTitle}</h2>
             <p className="ui-hint">{t.platform.addHelp}</p>
-            <label className="ui-field">
+            <div className="ui-field">
+              <label className="ui-field__label">
               {t.platform.name}
-              <input className="ui-input" required minLength={2} maxLength={120} value={form.name} onChange={set("name")} />
-            </label>
-            <label className="ui-field">
+              <input className="ui-input" required minLength={2} maxLength={120} {...f.field("name")} value={form.name} onChange={set("name")} />
+              </label>
+              {f.error("name")}
+            </div>
+            <div className="ui-field">
+              <label className="ui-field__label">
               {t.platform.adminName}
-              <input className="ui-input" required minLength={2} maxLength={120} value={form.admin_full_name} onChange={set("admin_full_name")} />
-            </label>
-            <label className="ui-field">
+              <input className="ui-input" required minLength={2} maxLength={120} {...f.field("admin_full_name")} value={form.admin_full_name} onChange={set("admin_full_name")} />
+              </label>
+              {f.error("admin_full_name")}
+            </div>
+            <div className="ui-field">
+              <label className="ui-field__label">
               {t.platform.adminPhone}
-              <input className="ui-input montant" type="tel" required maxLength={32} value={form.admin_phone} onChange={set("admin_phone")} />
-            </label>
+              <input className="ui-input montant" type="tel" required maxLength={32} {...f.field("admin_phone")} value={form.admin_phone} onChange={set("admin_phone")} />
+              </label>
+              {f.error("admin_phone")}
+            </div>
             <div className="ui-actions">
               <button type="submit" className="ui-btn ui-btn--primary" disabled={busy}>
                 {busy ? t.common.saving : t.platform.create}

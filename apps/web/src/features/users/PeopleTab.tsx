@@ -1,17 +1,33 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { EntityPicker } from "../../components/EntityPicker";
 import { Icon } from "../../components/Icon";
 import { Message } from "../../components/ui";
 import { useT } from "../../i18n";
-import { api, errorMessage } from "../../lib/api";
+import { api, ApiError, errorMessage } from "../../lib/api";
 import { formatDateTime, formatPhone } from "../../lib/format";
 import { can } from "../../lib/rights";
+import { roleName } from "../../lib/roleName";
+import { useFieldErrors } from "../../lib/useFieldErrors";
 import type { Me } from "../auth/types";
 import { ReasonForm } from "../organisation/EntityForms";
 import type { Entity } from "../organisation/types";
 import type { Device, RoleRow, UserRow, UserWithPassword } from "./types";
 
-type Panel = "view" | "add" | "edit" | "unlock" | "reset" | "deactivate" | "reactivate" | `revoke:${string}`;
+type Panel =
+  | "view"
+  | "add"
+  | "edit"
+  | "unlock"
+  | "reset"
+  | "deactivate"
+  | "reactivate"
+  | "resetMfa"
+  | "requestDeletion"
+  | "approveDeletion"
+  | "refuseDeletion"
+  | "cancelDeletion"
+  | "purge"
+  | `revoke:${string}`;
 
 type FormValues = { full_name: string; phone: string; role: string; entity_code: string };
 
@@ -33,51 +49,65 @@ function UserForm({
   withPhone: boolean;
   allowAll: boolean;
   busy: boolean;
-  onSubmit: (values: FormValues) => void;
+  onSubmit: (values: FormValues) => Promise<unknown>;
   onCancel: () => void;
 }) {
   const t = useT();
+  const f = useFieldErrors();
   const [values, setValues] = useState(initial);
   const set = (field: keyof FormValues) => (event: { target: { value: string } }) =>
     setValues((current) => ({ ...current, [field]: event.target.value }));
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    onSubmit(values);
+  async function send() {
+    f.fromApi(await onSubmit(values));
   }
 
   return (
-    <form className="ui-form ui-enter" onSubmit={submit} aria-label={title}>
+    <form className="ui-form ui-enter" noValidate onSubmit={f.submit(() => void send())} aria-label={title}>
       <h3>{title}</h3>
-      <label className="ui-field">
+      <div className="ui-field">
+        <label className="ui-field__label">
         {t.users.fullName}
-        <input className="ui-input" required minLength={2} maxLength={120} value={values.full_name} onChange={set("full_name")} />
-      </label>
-      {withPhone && (
-        <label className="ui-field">
-          {t.users.phone}
-          <input className="ui-input montant" type="tel" required maxLength={32} value={values.phone} onChange={set("phone")} />
+        <input className="ui-input" required minLength={2} maxLength={120} {...f.field("full_name")} value={values.full_name} onChange={set("full_name")} />
         </label>
+        {f.error("full_name")}
+      </div>
+      {withPhone && (
+        <div className="ui-field">
+          <label className="ui-field__label">
+          {t.users.phone}
+          <input className="ui-input montant" type="tel" required maxLength={32} {...f.field("phone")} value={values.phone} onChange={set("phone")} />
+          </label>
+          {f.error("phone")}
+        </div>
       )}
-      <label className="ui-field">
+      <div className="ui-field">
+        <label className="ui-field__label">
         {t.users.role}
-        <select className="ui-input" required value={values.role} onChange={set("role")}>
+        <select className="ui-input" required {...f.field("role")} value={values.role} onChange={set("role")}>
           <option value="" disabled>
             {t.users.chooseRole}
           </option>
           {roles.map((role) => (
             <option key={role.code} value={role.code}>
-              {role.name}
+              {roleName(t, role)}
             </option>
           ))}
         </select>
-      </label>
+        </label>
+        {f.error("role")}
+      </div>
       <EntityPicker
         label={t.users.entity}
         entities={entities}
         value={values.entity_code}
         allowAll={allowAll}
-        onChange={(code) => setValues((current) => ({ ...current, entity_code: code }))}
+        fieldProps={f.field("entity_code")}
+        errorNode={f.error("entity_code")}
+        onChange={(code) => {
+          f.clear("entity_code");
+          setValues((current) => ({ ...current, entity_code: code }));
+        }}
       />
       <div className="ui-actions">
         <button type="submit" className="ui-btn ui-btn--primary" disabled={busy}>
@@ -109,10 +139,27 @@ function TemporaryPassword({ user, onClose }: { user: UserWithPassword; onClose:
   );
 }
 
+/** Nom à afficher : un compte supprimé n'a plus de nom. */
+function useDisplayName() {
+  const t = useT();
+  return (user: UserRow) => (user.deleted ? t.users.deletedName : user.full_name);
+}
+
 function StatusBadges({ user }: { user: UserRow }) {
   const t = useT();
+  if (user.deleted) {
+    return (
+      <span className="usr-badges">
+        <span className="ui-badge ui-badge--off ui-badge--sm">{t.users.deletedBadge}</span>
+      </span>
+    );
+  }
   return (
     <span className="usr-badges">
+      {user.deletion_requested && (
+        <span className="ui-badge ui-badge--ko ui-badge--sm">{t.users.deletionRequestedBadge}</span>
+      )}
+      {user.mfa_enabled && <span className="ui-badge ui-badge--ok ui-badge--sm">{t.users.mfaBadge}</span>}
       {user.is_active ? (
         <span className="ui-badge ui-badge--ok ui-badge--sm">{t.users.active}</span>
       ) : (
@@ -126,6 +173,8 @@ function StatusBadges({ user }: { user: UserRow }) {
 
 export function PeopleTab({ me }: { me: Me }) {
   const t = useT();
+  const nameOf = useDisplayName();
+  const isAdmin = me.role?.is_admin ?? false;
   const rights = {
     create: can(me, "utilisateurs", "creer"),
     edit: can(me, "utilisateurs", "modifier"),
@@ -142,6 +191,8 @@ export function PeopleTab({ me }: { me: Me }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [temporary, setTemporary] = useState<UserWithPassword | null>(null);
+  // Heure d'ouverture de l'écran : sert à savoir si la purge est déjà permise.
+  const [openedAt] = useState(() => Date.now());
 
   const load = useCallback(async () => {
     try {
@@ -213,7 +264,7 @@ export function PeopleTab({ me }: { me: Me }) {
     setTemporary(null);
   }
 
-  async function run(action: () => Promise<UserRow | UserWithPassword | null>, success: string | null) {
+  async function run(action: () => Promise<UserRow | UserWithPassword | null>, success: string | null): Promise<unknown> {
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -231,27 +282,41 @@ export function PeopleTab({ me }: { me: Me }) {
       if (current) {
         setDevices(await api.get<Device[]>(`/utilisateurs/${current.id}/appareils`).catch(() => []));
       }
+      return null;
     } catch (err) {
-      setError(errorMessage(t, err));
+      if (!(err instanceof ApiError && Object.keys(err.fields).length > 0)) {
+        setError(errorMessage(t, err));
+      }
+      return err;
     } finally {
       setBusy(false);
     }
   }
 
   const reason = (path: string, success: string) => (text: string) =>
-    current && run(() => api.post<UserRow | UserWithPassword>(`/utilisateurs/${current.id}/${path}`, { reason: text }), success);
+    run(() => api.post<UserRow | UserWithPassword>(`/utilisateurs/${current?.id ?? ""}/${path}`, { reason: text }), success);
 
   if (users === null) {
     return <output className="ui-hint">{t.common.loading}</output>;
   }
 
   const isSelf = current?.id === me.id;
+  const pending = users.filter((u) => u.deletion_requested && !u.deleted).length;
+  const live = current !== null && !current.deleted;
+  const purgeReady = current?.purge_from ? new Date(current.purge_from).getTime() <= openedAt : false;
   const emptyForm: FormValues = { full_name: "", phone: "", role: "", entity_code: me.entity?.code ?? "" };
 
   return (
     <div className="usr">
       {error && <Message tone="error">{error}</Message>}
       {notice && <Message tone="ok">{notice}</Message>}
+
+      {isAdmin && pending > 0 && (
+        <p className="ui-box ui-box--danger usr-pending">
+          <Icon name="alert" size={18} />
+          {t.users.pendingDeletions(pending)}
+        </p>
+      )}
 
       <div className="usr-columns">
         <section className="ui-card usr-list" aria-label={t.users.listLabel}>
@@ -293,16 +358,16 @@ export function PeopleTab({ me }: { me: Me }) {
                   onClick={() => choose(user.id)}
                 >
                   <span className={user.is_active ? "usr-avatar" : "usr-avatar usr-avatar--off"} aria-hidden="true">
-                    {user.full_name
+                    {nameOf(user)
                       .split(/\s+/)
                       .slice(0, 2)
                       .map((part) => part[0]?.toUpperCase())
                       .join("")}
                   </span>
                   <span className="usr-row__text">
-                    <span className="usr-row__name">{user.full_name}</span>
+                    <span className="usr-row__name">{nameOf(user)}</span>
                     <span className="usr-row__meta">
-                      {user.role.name} · {user.entity_name ?? t.users.wholeOrganisation}
+                      {roleName(t, user.role)} · {user.entity_name ?? t.users.wholeOrganisation}
                     </span>
                   </span>
                   <StatusBadges user={user} />
@@ -327,7 +392,7 @@ export function PeopleTab({ me }: { me: Me }) {
                 busy={busy}
                 onCancel={() => setPanel("view")}
                 onSubmit={(values) =>
-                  void run(
+                  run(
                     () =>
                       api.post<UserWithPassword>("/utilisateurs", {
                         ...values,
@@ -341,18 +406,18 @@ export function PeopleTab({ me }: { me: Me }) {
           )}
 
           {current && panel !== "add" && (
-            <section className="ui-card ui-card--pad usr-detail" aria-label={current.full_name} key={current.id}>
+            <section className="ui-card ui-card--pad usr-detail" aria-label={nameOf(current)} key={current.id}>
               <div className="usr-detail__head">
                 <span className={current.is_active ? "usr-avatar usr-avatar--lg" : "usr-avatar usr-avatar--lg usr-avatar--off"} aria-hidden="true">
-                  {current.full_name
+                  {nameOf(current)
                     .split(/\s+/)
                     .slice(0, 2)
                     .map((part) => part[0]?.toUpperCase())
                     .join("")}
                 </span>
                 <div>
-                  <h2>{current.full_name}</h2>
-                  <p className="montant usr-phone">{formatPhone(current.phone)}</p>
+                  <h2>{nameOf(current)}</h2>
+                  {!current.deleted && <p className="montant usr-phone">{formatPhone(current.phone)}</p>}
                   <StatusBadges user={current} />
                 </div>
               </div>
@@ -360,7 +425,7 @@ export function PeopleTab({ me }: { me: Me }) {
               <dl className="usr-facts">
                 <div>
                   <dt>{t.users.role}</dt>
-                  <dd>{current.role.name}</dd>
+                  <dd>{roleName(t, current.role)}</dd>
                 </div>
                 <div>
                   <dt>{t.users.entity}</dt>
@@ -376,7 +441,18 @@ export function PeopleTab({ me }: { me: Me }) {
 
               {isSelf && <p className="ui-box">{t.users.selfNote}</p>}
 
-              {panel === "view" && (rights.edit || rights.disable) && (
+              {current.deletion_requested && !current.deleted && current.deletion_reason && (
+                <p className="ui-box ui-box--danger">{t.users.deletionPending(current.deletion_reason)}</p>
+              )}
+              {current.deleted && (
+                <p className="ui-box">
+                  {current.purged
+                    ? t.users.purgedNote
+                    : `${t.users.deletedNote} ${current.purge_from ? t.users.purgeFrom(formatDateTime(current.purge_from)) : ""}`}
+                </p>
+              )}
+
+              {panel === "view" && live && (rights.edit || rights.disable) && (
                 <div className="ui-actions">
                   {rights.edit && (
                     <button type="button" className="ui-btn" onClick={() => setPanel("edit")}>
@@ -396,8 +472,14 @@ export function PeopleTab({ me }: { me: Me }) {
                       {t.users.reset}
                     </button>
                   )}
+                  {rights.edit && !isSelf && current.mfa_enabled && (
+                    <button type="button" className="ui-btn" onClick={() => setPanel("resetMfa")}>
+                      <Icon name="phone" size={20} />
+                      {t.users.resetMfa}
+                    </button>
+                  )}
                   {rights.disable && !isSelf && current.is_active && (
-                    <button type="button" className="ui-btn ui-btn--danger" onClick={() => setPanel("deactivate")}>
+                    <button type="button" className="ui-btn" onClick={() => setPanel("deactivate")}>
                       <Icon name="power" size={20} />
                       {t.users.deactivate}
                     </button>
@@ -408,6 +490,35 @@ export function PeopleTab({ me }: { me: Me }) {
                       {t.users.reactivate}
                     </button>
                   )}
+                  {rights.disable && !isSelf && !current.deletion_requested && (
+                    <button type="button" className="ui-btn ui-btn--danger" onClick={() => setPanel("requestDeletion")}>
+                      <Icon name="alert" size={20} />
+                      {t.users.requestDeletion}
+                    </button>
+                  )}
+                  {isAdmin && !isSelf && current.deletion_requested && (
+                    <button type="button" className="ui-btn ui-btn--danger-solid" onClick={() => setPanel("approveDeletion")}>
+                      <Icon name="check" size={20} />
+                      {t.users.approveDeletion}
+                    </button>
+                  )}
+                  {isAdmin && current.deletion_requested && (
+                    <button type="button" className="ui-btn" onClick={() => setPanel("refuseDeletion")}>
+                      {t.users.refuseDeletion}
+                    </button>
+                  )}
+                  {rights.edit && !isAdmin && current.deletion_requested && (
+                    <button type="button" className="ui-btn" onClick={() => setPanel("cancelDeletion")}>
+                      {t.users.cancelDeletion}
+                    </button>
+                  )}
+                </div>
+              )}
+              {panel === "view" && isAdmin && current.deleted && !current.purged && (
+                <div className="ui-actions">
+                  <button type="button" className="ui-btn ui-btn--danger" disabled={!purgeReady} onClick={() => setPanel("purge")}>
+                    {t.users.purge}
+                  </button>
                 </div>
               )}
 
@@ -427,7 +538,7 @@ export function PeopleTab({ me }: { me: Me }) {
                   busy={busy}
                   onCancel={() => setPanel("view")}
                   onSubmit={(values) =>
-                    void run(
+                    run(
                       () =>
                         api.patch<UserRow>(
                           `/utilisateurs/${current.id}`,
@@ -451,6 +562,24 @@ export function PeopleTab({ me }: { me: Me }) {
               )}
               {panel === "reactivate" && (
                 <ReasonForm title={t.users.reactivate} help={t.users.reactivateHelp} confirmLabel={t.users.reactivate} busy={busy} onSubmit={reason("reactiver", t.users.reactivated)} onCancel={() => setPanel("view")} />
+              )}
+              {panel === "resetMfa" && (
+                <ReasonForm title={t.users.resetMfa} help={t.users.resetMfaHelp} confirmLabel={t.users.resetMfa} busy={busy} onSubmit={reason("reinitialiser-2fa", t.users.mfaReset)} onCancel={() => setPanel("view")} />
+              )}
+              {panel === "requestDeletion" && (
+                <ReasonForm title={t.users.requestDeletion} help={t.users.requestDeletionHelp} confirmLabel={t.users.requestDeletion} busy={busy} onSubmit={reason("suppression/demander", t.users.deletionRequested)} onCancel={() => setPanel("view")} />
+              )}
+              {panel === "approveDeletion" && (
+                <ReasonForm danger title={t.users.approveDeletion} help={t.users.approveDeletionHelp} confirmLabel={t.users.approveDeletion} busy={busy} onSubmit={reason("suppression/valider", t.users.approved)} onCancel={() => setPanel("view")} />
+              )}
+              {panel === "refuseDeletion" && (
+                <ReasonForm title={t.users.refuseDeletion} help={t.users.refuseDeletionHelp} confirmLabel={t.users.refuseDeletion} busy={busy} onSubmit={reason("suppression/refuser", t.users.refused)} onCancel={() => setPanel("view")} />
+              )}
+              {panel === "cancelDeletion" && (
+                <ReasonForm title={t.users.cancelDeletion} help={t.users.cancelDeletionHelp} confirmLabel={t.users.cancelDeletion} busy={busy} onSubmit={reason("suppression/annuler", t.users.cancelled)} onCancel={() => setPanel("view")} />
+              )}
+              {panel === "purge" && (
+                <ReasonForm danger title={t.users.purge} help={t.users.purgeHelp} confirmLabel={t.users.purge} busy={busy} onSubmit={reason("purger", t.users.purged)} onCancel={() => setPanel("view")} />
               )}
 
               <div className="usr-devices">

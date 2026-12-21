@@ -27,6 +27,7 @@ from hgmubarak_api.codification import (
     numbered_segment,
 )
 from hgmubarak_api.deps import FORBIDDEN, Principal, SessionDep, client_ip, require
+from hgmubarak_api.i18n import error, field_error
 from hgmubarak_api.models.entity import Entity
 from hgmubarak_api.permissions import Action, Module
 
@@ -121,7 +122,7 @@ def _get(
         query = query.with_for_update()
     entity = session.scalar(query)
     if entity is None or (principal is not None and not principal.covers(entity.code)):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Entité introuvable : {code}")
+        raise error(status.HTTP_404_NOT_FOUND, "entity_not_found", code=code)
     return entity
 
 
@@ -209,13 +210,11 @@ def create_entity(
     if payload.parent_code:
         parent = _get(session, payload.parent_code, for_update=True, principal=principal)
     elif principal is not None and principal.scope_code is not None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, FORBIDDEN)
+        raise error(status.HTTP_403_FORBIDDEN, FORBIDDEN)
     else:
         parent = None
     if parent is not None and not parent.is_active:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT, "Impossible d'ajouter sous une entité désactivée."
-        )
+        raise error(status.HTTP_409_CONFLICT, "entity_parent_inactive")
     try:
         check_child_type(parent.type if parent else None, payload.type)
         if payload.type is EntityType.PAYS and parent is not None:
@@ -223,12 +222,14 @@ def create_entity(
         else:
             _, next_code = _next_code(session, parent)
             if next_code is None:  # impossible : check_child_type a refusé un pays sans parent
-                raise CodificationError("Type d'entité inattendu à cet endroit.")
+                raise CodificationError("entity_unexpected")
             code = next_code
     except CodificationError as exc:
+        if exc.key == "country_code_invalid":
+            raise field_error(status.HTTP_422_UNPROCESSABLE_CONTENT, exc, "country_code") from exc
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     if session.scalar(select(Entity.id).where(Entity.code == code)) is not None:
-        raise HTTPException(status.HTTP_409_CONFLICT, f"Ce code existe déjà : {code}")
+        raise error(status.HTTP_409_CONFLICT, "entity_code_taken", code=code)
 
     entity = Entity(
         code=code,

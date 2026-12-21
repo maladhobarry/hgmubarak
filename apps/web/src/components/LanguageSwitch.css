@@ -1,0 +1,42 @@
+.lang {
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--hgm-bordure);
+  border-radius: 999px;
+  display: inline-flex;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lang__btn {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--hgm-neutre);
+  font: inherit;
+  font-size: var(--hgm-text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms var(--hgm-ease), color 140ms var(--hgm-ease);
+}
+
+.lang__btn--on {
+  background: var(--hgm-indigo);
+  color: var(--hgm-blanc);
+}
+
+.lang--dark {
+  border-color: rgb(255 255 255 / 0.35);
+}
+
+.lang--dark .lang__btn {
+  color: #d6daf0;
+}
+
+.lang--dark .lang__btn--on {
+  background: var(--hgm-blanc);
+  color: var(--hgm-indigo);
+}

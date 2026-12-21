@@ -8,6 +8,8 @@ Ces fonctions sont pures : elles ne touchent pas la base, ce qui les rend simple
 import re
 from enum import StrEnum
 
+from hgmubarak_api.i18n import TranslatedError, tr
+
 
 class EntityType(StrEnum):
     SOCIETE_MERE = "societe_mere"
@@ -56,8 +58,8 @@ SEGMENT_RES = (
 MAX_NUMBER = 999
 
 
-class CodificationError(ValueError):
-    """Règle de codification non respectée ; le message s'affiche tel quel à l'utilisateur."""
+class CodificationError(TranslatedError):
+    """Règle de codification non respectée ; le message (traduit) s'affiche à l'utilisateur."""
 
 
 def expected_child_type(parent_type: EntityType | None) -> EntityType:
@@ -67,25 +69,31 @@ def expected_child_type(parent_type: EntityType | None) -> EntityType:
 def check_child_type(parent_type: EntityType | None, child_type: EntityType) -> None:
     expected = expected_child_type(parent_type)
     if child_type is not expected:
-        where = f"sous {TYPE_LABELS[parent_type]}" if parent_type else "à la racine"
+        where = (
+            tr("entity_where_under", parent=tr(f"type_{parent_type.value}"))
+            if parent_type
+            else tr("entity_where_root")
+        )
         raise CodificationError(
-            f"Impossible de créer {TYPE_LABELS[child_type]} {where} : "
-            f"seul ce type y est possible : {TYPE_LABELS[expected]}."
+            "entity_wrong_type",
+            child=tr(f"type_{child_type.value}"),
+            where=where,
+            expected=tr(f"type_{expected.value}"),
         )
 
 
 def numbered_segment(entity_type: EntityType, number: int) -> str:
     if entity_type is EntityType.PAYS:
-        raise CodificationError("Un pays se code avec ses 2 lettres ISO, pas avec un numéro.")
+        raise CodificationError("country_numbered")
     if not 1 <= number <= MAX_NUMBER:
-        raise CodificationError(f"Numéro hors limite (1 à {MAX_NUMBER}) : {number}")
+        raise CodificationError("number_out_of_range", max=MAX_NUMBER, number=number)
     return f"{SEGMENT_PREFIX[entity_type]}{number:02d}"
 
 
 def country_segment(country_code: str | None) -> str:
     code = (country_code or "").strip().upper()
     if not COUNTRY_RE.fullmatch(code):
-        raise CodificationError("Le code pays doit faire 2 lettres, par exemple SN ou GN.")
+        raise CodificationError("country_code_invalid")
     return code
 
 
@@ -93,7 +101,7 @@ def segment_number(segment: str) -> int:
     """Numéro porté par un segment (« B07 » → 7, « BM12 » → 12)."""
     digits = segment.lstrip("SMB")
     if not digits.isdigit():
-        raise CodificationError(f"Segment sans numéro : {segment}")
+        raise CodificationError("segment_without_number", segment=segment)
     return int(digits)
 
 

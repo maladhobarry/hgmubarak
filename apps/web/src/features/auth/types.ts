@@ -31,6 +31,10 @@ export type Me = {
   must_change_password: boolean;
   method: LoginMethod;
   idle_minutes: number;
+  /** "verify" : code de double authentification attendu ; "enroll" : à activer d'abord. */
+  mfa_step: "verify" | "enroll" | null;
+  mfa_enabled: boolean;
+  mfa_required: boolean;
 };
 
 export type DeviceStatus = {

@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     session_idle_minutes: int = Field(default=15, ge=1, le=240)
     session_max_hours: int = Field(default=12, ge=1, le=72)
     max_failed_attempts: int = Field(default=5, ge=3, le=10)
+    # Double authentification obligatoire (administrateurs, auditeurs, plateforme).
+    mfa_enforced: bool = True
+    # Délai avant de pouvoir purger les traces d'un compte supprimé (jours).
+    purge_after_days: int = Field(default=365, ge=1, le=3650)
 
     @property
     def is_production(self) -> bool:

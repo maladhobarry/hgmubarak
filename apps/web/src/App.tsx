@@ -3,6 +3,7 @@ import { AppShell, visiblePages, type Page } from "./components/AppShell";
 import { AccountPage } from "./features/account/AccountPage";
 import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import { FirstPasswordPage } from "./features/auth/ChangePasswordForm";
+import { MfaEnrollPage, MfaVerifyPage } from "./features/auth/Mfa";
 import { LoginPage } from "./features/auth/LoginPage";
 import type { Me } from "./features/auth/types";
 import { OrganisationPage } from "./features/organisation/OrganisationPage";
@@ -42,6 +43,12 @@ function Gate() {
   }
   if (me === null) {
     return <LoginPage />;
+  }
+  if (me.mfa_step === "verify") {
+    return <MfaVerifyPage />;
+  }
+  if (me.mfa_step === "enroll") {
+    return <MfaEnrollPage />;
   }
   if (me.must_change_password) {
     return <FirstPasswordPage firstName={me.first_name} />;

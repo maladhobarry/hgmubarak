@@ -23,7 +23,7 @@ def main() -> None:  # pragma: no cover  (saisie interactive)
         password = getpass.getpass("Mot de passe (au moins 8 caractères) : ")
         check_password(password, phone=phone)
         if getpass.getpass("Retapez le mot de passe : ") != password:
-            raise RuleError("Les deux mots de passe sont différents.")
+            raise RuleError("passwords_differ")
     except RuleError as exc:
         raise SystemExit(f"Refusé : {exc}") from exc
     with Session(get_engine(), expire_on_commit=False) as session:

@@ -419,3 +419,57 @@ select.ui-input {
   background-position: right 14px center;
   cursor: pointer;
 }
+
+/* ---------- erreur sous un champ ---------- */
+.ui-field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: -2px;
+  font-size: var(--hgm-text-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--hgm-negatif);
+  animation: hgm-enter 180ms var(--hgm-ease) both;
+}
+
+.ui-field-error svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.ui-input[aria-invalid="true"],
+.ui-input-group:has([aria-invalid="true"]) {
+  border-color: var(--hgm-negatif);
+  background: #fffafa;
+}
+
+.ui-input[aria-invalid="true"]:focus,
+.ui-input-group:has([aria-invalid="true"]):focus-within {
+  box-shadow: 0 0 0 3px rgb(185 28 28 / 0.15);
+}
+
+.ui-btn--danger-solid {
+  --btn-bg: var(--hgm-negatif);
+  --btn-fg: var(--hgm-blanc);
+  --btn-border: var(--hgm-negatif);
+}
+
+.ui-btn--danger-solid:hover {
+  background: #991b1b;
+  --btn-border: #991b1b;
+}
+
+.ui-box--danger {
+  background: var(--hgm-negatif-voile);
+  border: 1px solid #f1c4c4;
+  color: var(--hgm-negatif);
+  font-weight: 600;
+}
+
+/* Le libellé entoure le champ ; le message d'erreur reste en dehors du libellé. */
+.ui-field__label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

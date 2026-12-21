@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from hgmubarak_api.audit import record_audit
 from hgmubarak_api.db import use_bypass, use_tenant
 from hgmubarak_api.deps import FORBIDDEN, Principal, SessionDep, client_ip, current_principal
+from hgmubarak_api.i18n import error
 from hgmubarak_api.models.role import Role, RolePermission
 from hgmubarak_api.models.tenant import Tenant
 from hgmubarak_api.models.user import User, UserRole
@@ -134,7 +135,7 @@ def _platform(
     principal: Annotated[Principal, Depends(current_principal)], db: SessionDep
 ) -> Principal:
     if not principal.user.is_platform:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, FORBIDDEN)
+        raise error(status.HTTP_403_FORBIDDEN, FORBIDDEN)
     use_bypass(db)  # la plateforme gère les organisations, pas leur contenu
     return principal
 
@@ -192,7 +193,7 @@ def create_tenant(
 
     name = body.name.strip()
     if db.scalar(select(Tenant.id).where(func.lower(Tenant.name) == name.lower())):
-        raise HTTPException(status.HTTP_409_CONFLICT, "Une organisation porte déjà ce nom.")
+        raise error(status.HTTP_409_CONFLICT, "tenant_name_taken", field="name")
     base = slug(name)
     code, n = base, 2
     while db.scalar(select(Tenant.id).where(Tenant.code == code)) is not None:
@@ -237,7 +238,7 @@ def _set_active(
 ) -> TenantOut:
     tenant = db.get(Tenant, tenant_id, with_for_update=True)
     if tenant is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation introuvable.")
+        raise error(status.HTTP_404_NOT_FOUND, "tenant_not_found")
     if tenant.is_active is not active:
         tenant.is_active = active
         record_audit(

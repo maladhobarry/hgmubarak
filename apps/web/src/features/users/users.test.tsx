@@ -48,6 +48,12 @@ const AWA: UserRow = {
   locked: true,
   must_change_password: false,
   last_login_at: null,
+  mfa_enabled: false,
+  deletion_requested: false,
+  deletion_reason: null,
+  deleted: false,
+  purge_from: null,
+  purged: false,
 };
 
 const ENTITY = (code: string, name: string, depth: number) => ({
@@ -130,6 +136,41 @@ describe("Utilisateurs et droits", () => {
     await userEvent.click(within(screen.getByRole("form", { name: "Débloquer" })).getByRole("button", { name: "Débloquer" }));
     expect(await screen.findByText("Compte débloqué.")).toBeInTheDocument();
     expect(bodyOf(fetchMock, "POST /utilisateurs/u-2/debloquer")).toEqual({ reason: "Vérifié au téléphone" });
+  });
+
+  it("demande la suppression d'un compte avec un motif", async () => {
+    const fetchMock = mockApi({
+      ...BASE,
+      "POST /utilisateurs/u-2/suppression/demander": () => ({ ...AWA, deletion_requested: true, deletion_reason: "Départ" }),
+    });
+    await openUsers();
+    await userEvent.click(await screen.findByRole("button", { name: /Awa Ndiaye/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Demander la suppression" }));
+    await userEvent.click(within(screen.getByRole("form", { name: "Demander la suppression" })).getByRole("button", { name: "Demander la suppression" }));
+    expect(screen.getByText("Ce champ est obligatoire.")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Motif"), "Départ");
+    await userEvent.click(within(screen.getByRole("form", { name: "Demander la suppression" })).getByRole("button", { name: "Demander la suppression" }));
+    expect(await screen.findByText(/Un super administrateur doit la valider/)).toBeInTheDocument();
+    expect(bodyOf(fetchMock, "POST /utilisateurs/u-2/suppression/demander")).toEqual({ reason: "Départ" });
+  });
+
+  it("signale les demandes en attente et permet au super administrateur de valider", async () => {
+    const requested = { ...AWA, deletion_requested: true, deletion_reason: "Départ" };
+    const fetchMock = mockApi({
+      ...BASE,
+      "GET /utilisateurs": () => [requested],
+      "POST /utilisateurs/u-2/suppression/valider": () => ({ ...requested, deleted: true, full_name: "—", purge_from: "2027-12-20T00:00:00Z" }),
+    });
+    await openUsers();
+    expect(await screen.findByText("1 demande de suppression attend votre validation.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Awa Ndiaye/ }));
+    expect(screen.getByText("Suppression demandée. Motif : Départ")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Valider la suppression" }));
+    expect(screen.getByText(/Action définitive/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Motif"), "Validé");
+    await userEvent.click(within(screen.getByRole("form", { name: "Valider la suppression" })).getByRole("button", { name: "Valider la suppression" }));
+    expect(await screen.findByText(/Compte supprimé : nom et numéro effacés/)).toBeInTheDocument();
+    expect(bodyOf(fetchMock, "POST /utilisateurs/u-2/suppression/valider")).toEqual({ reason: "Validé" });
   });
 
   it("coche un droit dans la grille et enregistre le rôle", async () => {

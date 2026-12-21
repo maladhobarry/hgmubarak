@@ -112,7 +112,9 @@ describe("Connexion", () => {
     await userEvent.type(screen.getByLabelText("Nouveau mot de passe"), "ma boutique de Thies");
     await userEvent.type(screen.getByLabelText("Retapez le nouveau mot de passe"), "autre chose ici");
     await userEvent.click(screen.getByRole("button", { name: "Enregistrer le mot de passe" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("ne sont pas identiques");
+    // Le message s'affiche sous le champ concerné, qui est marqué invalide.
+    expect(screen.getByText("Les deux nouveaux mots de passe ne sont pas identiques.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Retapez le nouveau mot de passe")).toHaveAttribute("aria-invalid", "true");
     expect(bodyOf(fetchMock, "POST /auth/mot-de-passe")).toBeUndefined();
   });
 
@@ -172,5 +174,31 @@ describe("Mon compte", () => {
     expect(await screen.findByText("Aucune connexion enregistrée.")).toBeInTheDocument();
     expect(screen.queryByText("Code PIN sur cet appareil")).not.toBeInTheDocument();
     expect(screen.getByText("Toute l'organisation")).toBeInTheDocument();
+  });
+});
+
+describe("Erreurs sous les champs", () => {
+  it("signale les champs obligatoires sous chacun, sans appeler le serveur", async () => {
+    const fetchMock = mockApi({}, null);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Se connecter" }));
+    const phone = screen.getByLabelText("Numéro de téléphone");
+    expect(phone).toHaveAttribute("aria-invalid", "true");
+    expect(phone).toHaveFocus();
+    expect(screen.getAllByText("Ce champ est obligatoire.")).toHaveLength(2);
+    expect(bodyOf(fetchMock, "POST /auth/connexion")).toBeUndefined();
+    await userEvent.type(phone, "7");
+    expect(screen.getAllByText("Ce champ est obligatoire.")).toHaveLength(1);
+  });
+
+  it("place sous le bon champ l'erreur renvoyée par le serveur", async () => {
+    mockApi({ "POST /auth/connexion": () => json({ detail: "Ce numéro de téléphone n'est pas valide.", field: "phone" }, 422) }, null);
+    render(<App />);
+    await userEvent.type(await screen.findByLabelText("Numéro de téléphone"), "abc");
+    await userEvent.type(screen.getByLabelText("Mot de passe"), "x");
+    await userEvent.click(screen.getByRole("button", { name: "Se connecter" }));
+    expect(await screen.findByText("Ce numéro de téléphone n'est pas valide.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Numéro de téléphone")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

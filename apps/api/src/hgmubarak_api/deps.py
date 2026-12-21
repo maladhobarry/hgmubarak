@@ -6,12 +6,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from hgmubarak_api.config import Settings
 from hgmubarak_api.db import get_session, use_bypass, use_tenant
+from hgmubarak_api.i18n import error
 from hgmubarak_api.models.user import User, UserSession
 from hgmubarak_api.permissions import Action, Module
 from hgmubarak_api.security import token_digest
@@ -26,10 +27,10 @@ def app_settings(request: Request) -> Settings:
 SessionDep = Annotated[Session, Depends(get_session)]
 SettingsDep = Annotated[Settings, Depends(app_settings)]
 
-NOT_LOGGED_IN = "Vous n'êtes pas connecté. Connectez-vous pour continuer."
-EXPIRED = "Votre session a expiré. Reconnectez-vous."
-MUST_CHANGE = "Choisissez d'abord votre nouveau mot de passe."
-FORBIDDEN = "Vous n'avez pas le droit de faire cette action."
+NOT_LOGGED_IN = "not_logged_in"
+EXPIRED = "expired"
+MUST_CHANGE = "must_change"
+FORBIDDEN = "forbidden"
 
 
 def client_ip(request: Request) -> str | None:
@@ -90,7 +91,7 @@ def load_session(request: Request, db: Session, settings: Settings) -> UserSessi
     """Session valide du cookie, sinon 401. Prolonge la session (inactivité) à chaque appel."""
     token = request.cookies.get(settings.session_cookie)
     if not token:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, NOT_LOGGED_IN)
+        raise error(status.HTTP_401_UNAUTHORIZED, NOT_LOGGED_IN)
     use_bypass(db)  # la session se cherche par son jeton, avant de connaître l'organisation
     found = db.scalar(
         select(UserSession).where(
@@ -98,7 +99,7 @@ def load_session(request: Request, db: Session, settings: Settings) -> UserSessi
         )
     )
     if found is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, NOT_LOGGED_IN)
+        raise error(status.HTTP_401_UNAUTHORIZED, NOT_LOGGED_IN)
     now = utcnow()
     idle_limit = found.last_seen_at + timedelta(minutes=settings.session_idle_minutes)
     user = found.user
@@ -112,7 +113,7 @@ def load_session(request: Request, db: Session, settings: Settings) -> UserSessi
     ):
         found.revoked_at = now
         db.commit()
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, EXPIRED)
+        raise error(status.HTTP_401_UNAUTHORIZED, EXPIRED)
     found.last_seen_at = now
     db.commit()
     # Ensuite, la personne ne voit que son organisation (la plateforme : aucune).
@@ -120,19 +121,27 @@ def load_session(request: Request, db: Session, settings: Settings) -> UserSessi
     return found
 
 
-def _any_session(request: Request, db: SessionDep, settings: SettingsDep) -> Principal:
+def _pending_ok(request: Request, db: SessionDep, settings: SettingsDep) -> Principal:
     return Principal(load_session(request, db, settings))
+
+
+def _any_session(principal: Annotated[Principal, Depends(_pending_ok)]) -> Principal:
+    """Session complète : la double authentification, si elle est attendue, a été faite."""
+    if principal.session.mfa_pending:
+        key = "mfa_required" if principal.user.totp_secret else "mfa_enroll_first"
+        raise error(status.HTTP_403_FORBIDDEN, key)
+    return principal
 
 
 def current_principal(principal: Annotated[Principal, Depends(_any_session)]) -> Principal:
     if principal.session.user.must_change_password:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, MUST_CHANGE)
+        raise error(status.HTTP_403_FORBIDDEN, MUST_CHANGE)
     return principal
 
 
 def _admin(principal: Annotated[Principal, Depends(current_principal)]) -> Principal:
     if not principal.is_admin:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, FORBIDDEN)
+        raise error(status.HTTP_403_FORBIDDEN, FORBIDDEN)
     return principal
 
 
@@ -141,7 +150,7 @@ def require(module: Module, action: Action) -> Callable[[Principal], Principal]:
 
     def check(principal: Annotated[Principal, Depends(current_principal)]) -> Principal:
         if not principal.can(module, action):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, FORBIDDEN)
+            raise error(status.HTTP_403_FORBIDDEN, FORBIDDEN)
         return principal
 
     return check
@@ -149,6 +158,8 @@ def require(module: Module, action: Action) -> Callable[[Principal], Principal]:
 
 # Connecté, même si le mot de passe provisoire n'a pas encore été changé.
 AnySessionDep = Annotated[Principal, Depends(_any_session)]
+# Mot de passe juste mais code de double authentification encore attendu (routes /auth/2fa).
+PendingOkDep = Annotated[Principal, Depends(_pending_ok)]
 # Connecté avec un mot de passe définitif : la règle par défaut de toutes les routes métier.
 CurrentDep = Annotated[Principal, Depends(current_principal)]
 # Super administrateur : seul à modifier les rôles et la grille des droits.

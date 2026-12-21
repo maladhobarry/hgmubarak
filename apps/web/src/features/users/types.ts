@@ -11,6 +11,12 @@ export type UserRow = {
   locked: boolean;
   must_change_password: boolean;
   last_login_at: string | null;
+  mfa_enabled: boolean;
+  deletion_requested: boolean;
+  deletion_reason: string | null;
+  deleted: boolean;
+  purge_from: string | null;
+  purged: boolean;
 };
 
 export type UserWithPassword = UserRow & { temporary_password: string };

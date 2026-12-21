@@ -90,12 +90,19 @@
 }
 
 /* ---------- formulaire ---------- */
+.auth-lang {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
 .auth-main {
+  position: relative;
   flex: 1 1 auto;
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding: 40px 24px 28px;
+  padding: 72px 24px 28px;
 }
 
 @media (min-width: 720px) {

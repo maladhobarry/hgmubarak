@@ -39,6 +39,10 @@ Comptes de démonstration créés par `make seed` (mot de passe `demo-hgm-2026`,
 | 77 000 00 03 | Gérant, Branche 1 | Ne voit que sa branche |
 | 77 000 00 11 | Administrateur, Boutiques Diallo | Une autre organisation : rien de commun avec la principale |
 
+Les administrateurs, auditeurs et le compte plateforme doivent activer la double authentification à leur première connexion (application Google Authenticator, Microsoft Authenticator…). Pour tester sans téléphone en local seulement : `HGM_MFA_ENFORCED=false` dans `.env`.
+
+L'interface existe en français et en anglais (bouton FR / EN) ; les messages du serveur suivent la langue choisie.
+
 ## Règles de travail
 
 Voir `CONTRIBUTING.md` (branches, commits, relecture) et `SECURITY.md` (signaler une faille).
